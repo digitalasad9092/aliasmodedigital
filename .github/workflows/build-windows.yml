@@ -51,7 +51,15 @@ jobs:
           ALIASMODE_FIREFOX_ARCHIVE: ${{ steps.firefox.outputs.path }}
           ALIASMODE_FIREFOX_ARCHIVE_SHA256: ${{ steps.firefox.outputs.archive_sha }}
           ALIASMODE_FIREFOX_EXECUTABLE_SHA256: ${{ steps.firefox.outputs.exe_sha }}
-        run: bun run desktop:prepare
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path $env:RUNNER_TEMP "bun-windows-x64-baseline.zip"
+          $root = Join-Path $env:RUNNER_TEMP "bun-windows-x64-baseline"
+          Invoke-WebRequest "https://github.com/oven-sh/bun/releases/download/bun-v1.2.21/bun-windows-x64-baseline.zip" -OutFile $zip
+          Expand-Archive $zip $root -Force
+          $baselineBun = (Get-ChildItem $root -Recurse -File -Filter "bun.exe" | Select-Object -First 1).FullName
+          & $baselineBun scripts/prepare-windows-bundle.ts
+          if ($LASTEXITCODE -ne 0) { throw "baseline bundle preparation failed" }
 
       - name: Build NSIS installer
         run: bunx tauri build --bundles nsis --no-sign
