@@ -16,7 +16,7 @@
     "active": true,
     "publisher": "AliasMode",
     "copyright": "Copyright © 2026 Xreacher",
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
     "externalBin": ["binaries/aliasmode-sidecar"],
