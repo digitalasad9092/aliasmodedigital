@@ -1807,48 +1807,12 @@ function App() {
   };
 
   const checkDesktopUpdate = async (manual: boolean) => {
-    const invoke = desktopInvoke();
-    if (!invoke) {
-      if (manual) setDesktopUpdateErr("Updates are available only in the desktop app.");
-      return;
-    }
-    setDesktopUpdateChecking(true);
-    if (manual) setDesktopUpdateErr(null);
-    try {
-      setDesktopUpdate(parseDesktopUpdateStatus(await invoke("check_for_updates")));
-    } catch (error) {
-      if (manual) setDesktopUpdateErr(error instanceof Error ? error.message : String(error));
-    } finally {
-      setDesktopUpdateChecking(false);
-    }
+    // Updates are disabled in this custom build.
+    if (manual) setDesktopUpdateErr("Updates are disabled in this build.");
   };
-
   const installDesktopUpdate = async () => {
-    const invoke = desktopInvoke();
-    if (!invoke || desktopUpdate?.state !== "available") return;
-    const onProgress = new Channel<unknown>();
-    onProgress.onmessage = (value) => {
-      try {
-        const message = parseDesktopUpdateMessage(value);
-        if (message.phase === "ready") {
-          setDesktopUpdate((status) => status?.state === "available"
-            ? { ...status, version: message.version, highlights: message.highlights }
-            : status);
-        } else {
-          setDesktopUpdateProgress(message);
-        }
-      } catch { /* Ignore malformed native progress without interrupting the update. */ }
-    };
-    setDesktopUpdateInstalling(true);
-    setDesktopUpdateProgress({ phase: "preparing" });
-    setDesktopUpdateErr(null);
-    try {
-      await invoke("update_now", { onProgress });
-    } catch (error) {
-      setDesktopUpdateErr(error instanceof Error ? error.message : String(error));
-      setDesktopUpdateProgress(null);
-      setDesktopUpdateInstalling(false);
-    }
+    // Updates are disabled in this custom build.
+    setDesktopUpdateErr("Updates are disabled in this build.");
   };
 
   const provisionRemoteMcp = async (): Promise<RemoteMcpSettings> => {
@@ -2404,7 +2368,6 @@ function App() {
   useEffect(() => {
     if (!appMode || restartRequired || desktopUpdateCheckStarted.current) return;
     desktopUpdateCheckStarted.current = true;
-    void checkDesktopUpdate(false);
   }, [appMode?.mode, restartRequired]);
 
   useEffect(() => {
