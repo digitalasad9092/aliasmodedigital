@@ -713,33 +713,12 @@ async fn discover_update(
 
 #[tauri::command]
 pub async fn check_for_updates(
-    app: AppHandle,
-    coordinator: tauri::State<'_, UpdateCoordinator>,
+    _app: AppHandle,
+    _coordinator: tauri::State<'_, UpdateCoordinator>,
 ) -> Result<UpdateStatus, String> {
-    if !cfg!(any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "linux"
-    )) {
-        return Err("AliasMode updates are not available on this system.".to_owned());
-    }
-    let _guard = coordinator
-        .0
-        .try_lock()
-        .map_err(|_| UPDATE_BUSY.to_owned())?;
-    let current_version = env!("CARGO_PKG_VERSION").to_owned();
-    match discover_update(&app, None).await {
-        Ok(Some(discovered)) => Ok(UpdateStatus::Available {
-            current_version,
-            version: discovered.update.version,
-            highlights: discovered.highlights,
-        }),
-        Ok(None) => Ok(UpdateStatus::UpToDate { current_version }),
-        Err(error) => {
-            eprintln!("AliasMode update check failed: {error}");
-            Err(CHECK_FAILED.to_owned())
-        }
-    }
+    Ok(UpdateStatus::UpToDate {
+        current_version: env!("CARGO_PKG_VERSION").to_owned(),
+    })
 }
 
 #[tauri::command]
@@ -865,167 +844,13 @@ fn install_verified_update(
 
 #[tauri::command]
 pub async fn update_now(
-    app: AppHandle,
-    window: WebviewWindow,
-    sidecar: tauri::State<'_, SidecarSupervisor>,
-    coordinator: tauri::State<'_, UpdateCoordinator>,
-    on_progress: Channel<UpdateProgress>,
+    _app: AppHandle,
+    _window: WebviewWindow,
+    _sidecar: tauri::State<'_, SidecarSupervisor>,
+    _coordinator: tauri::State<'_, UpdateCoordinator>,
+    _on_progress: Channel<UpdateProgress>,
 ) -> Result<(), String> {
-    if !cfg!(any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "linux"
-    )) {
-        return Err("AliasMode updates are not available on this system.".to_owned());
-    }
-    let _guard = coordinator
-        .0
-        .try_lock()
-        .map_err(|_| UPDATE_BUSY.to_owned())?;
-    let _ = on_progress.send(UpdateProgress::Preparing);
-    let handoff = InstallerHandoff::prepare().map_err(|error| {
-        eprintln!("AliasMode update install-root preparation failed: {error}");
-        INSTALLATION_UNSAFE.to_owned()
-    })?;
-    let data_dir = app.path().app_data_dir().map_err(|_| {
-        eprintln!("AliasMode update app-data path was unavailable");
-        INSTALLATION_UNSAFE.to_owned()
-    })?;
-    let discovered = match discover_update(&app, cfg!(windows).then_some(&handoff)).await {
-        Ok(Some(discovered)) => discovered,
-        Ok(None) => return Err("AliasMode is already up to date.".to_owned()),
-        Err(error) => {
-            eprintln!("AliasMode update recheck failed: {error}");
-            log_update_failure(&data_dir, "the newest release", "check", &error);
-            return Err(CHECK_FAILED.to_owned());
-        }
-    };
-    let _ = on_progress.send(UpdateProgress::Ready {
-        version: discovered.update.version.clone(),
-        highlights: discovered.highlights,
-    });
-    let download_proxy_url = discovered.proxy_url.clone();
-    let update = discovered.update;
-    let expected_version = update.version.clone();
-    let sidecar = sidecar.inner().clone();
-    let download_progress = on_progress.clone();
-    let verifying_progress = on_progress.clone();
-    let download_data_dir = data_dir.clone();
-    let cleanup_progress = on_progress.clone();
-    let install_progress = on_progress.clone();
-    let install_window = window.clone();
-    let preparation_handoff = handoff.clone();
-    let install_handoff = handoff.clone();
-    let install_app = app.clone();
-    let preparation_data_dir = data_dir.clone();
-    let preparation_version = expected_version.clone();
-    match run_verified_update(
-        async {
-            let log = |step: &str, error: &str| {
-                eprintln!("AliasMode update {step} failed: {error}");
-                log_update_failure(&download_data_dir, &expected_version, step, error);
-            };
-            let client = download_client(download_proxy_url.as_ref()).map_err(|error| {
-                log("download", &error);
-                DOWNLOAD_INTERRUPTED.to_owned()
-            })?;
-            let mut last_reported = None;
-            let bytes = update_download::download(
-                &client,
-                &update.download_url,
-                &UPDATE_DOWNLOAD_POLICY,
-                |event| match event {
-                    DownloadEvent::Progress { downloaded, total } => {
-                        // Report each percent and each megabyte, so a slow link still moves.
-                        let percent = download_percent(downloaded, total);
-                        let shown = (percent, downloaded / 1_000_000);
-                        if last_reported != Some(shown) {
-                            let _ = download_progress.send(UpdateProgress::Downloading {
-                                percent,
-                                downloaded_bytes: downloaded,
-                                total_bytes: total,
-                            });
-                            last_reported = Some(shown);
-                        }
-                    }
-                    DownloadEvent::Retrying => {
-                        let _ = download_progress.send(UpdateProgress::Reconnecting);
-                        last_reported = None;
-                    }
-                },
-            )
-            .await
-            .map_err(|error| {
-                log("download", &error.to_string());
-                download_failure_message(error.failure).to_owned()
-            })?;
-            let _ = verifying_progress.send(UpdateProgress::Verifying);
-            // The same key and check as before; only the transfer is the app's own.
-            update.verify(&bytes).map_err(|error| {
-                log("signature check", &error.to_string());
-                VERIFY_FAILED.to_owned()
-            })?;
-            Ok(bytes)
-        },
-        async move {
-            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-            update_attempt::validate_registered_install(
-                &preparation_handoff,
-                env!("CARGO_PKG_VERSION"),
-            )
-            .map_err(|error| error.to_string())?;
-            update_attempt::begin_attempt(
-                &preparation_data_dir,
-                &preparation_handoff,
-                env!("CARGO_PKG_VERSION"),
-                &preparation_version,
-            )
-            .map_err(|error| error.to_string())
-        },
-        async {
-            let _ = cleanup_progress.send(UpdateProgress::ClosingBrowsers);
-            shutdown::graceful_sidecar_cleanup(&sidecar).await
-        },
-        |bytes| {
-            let _ = install_progress.send(UpdateProgress::Installing);
-            let _ = install_window.hide();
-            install_verified_update(&update, bytes, &install_app, &install_handoff)
-        },
-    )
-    .await
-    {
-        // macOS and Linux: the app is replaced and this process is exiting for the relaunch.
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
-        Ok(()) => Ok(()),
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        Ok(()) => {
-            record_update_failure(&data_dir, &handoff.id, UpdateFailureReason::InstallerLaunch);
-            let _ = window.show();
-            let _ = window.set_focus();
-            restart_after_install_failure(app, "the installer returned unexpectedly");
-            Err(INSTALL_FAILED.to_owned())
-        }
-        // The download step already logged its cause and chose the message.
-        Err(UpdatePreparationError::Download(message)) => Err(message),
-        Err(UpdatePreparationError::Prepare(error)) => {
-            eprintln!("AliasMode update install-root validation failed: {error}");
-            Err(INSTALLATION_UNSAFE.to_owned())
-        }
-        Err(UpdatePreparationError::Cleanup(error)) => {
-            eprintln!("AliasMode update browser cleanup failed: {error}");
-            record_update_failure(&data_dir, &handoff.id, UpdateFailureReason::BrowserCleanup);
-            shutdown::exit_after_update_cleanup_failure(app, &sidecar, error);
-            Err(CLEANUP_FAILED.to_owned())
-        }
-        Err(UpdatePreparationError::Install(error)) => {
-            record_update_failure(&data_dir, &handoff.id, UpdateFailureReason::InstallerLaunch);
-            log_update_failure(&data_dir, &expected_version, "install", &error);
-            let _ = window.show();
-            let _ = window.set_focus();
-            restart_after_install_failure(app, error);
-            Err(INSTALL_FAILED.to_owned())
-        }
-    }
+    Err("Updates are disabled in this build.".to_owned())
 }
 
 #[cfg(test)]
