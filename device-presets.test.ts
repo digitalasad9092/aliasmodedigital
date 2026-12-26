@@ -52,14 +52,16 @@ test("normalizeDevicePresetId accepts known ids and rejects unknown ones", () =>
   expect(() => normalizeDevicePresetId(42)).toThrow("unsupported device preset");
 });
 
-test("applying a mobile preset sets screen and UA but keeps a desktop engine persona", () => {
+test("applying a mobile preset sets screen and UA and pins the engine persona to the host OS", () => {
   const profile = { screenWidth: 1920, screenHeight: 1080, ua: "", platformOs: "windows" };
   applyDevicePreset(profile, "iphone-15-pro", "linux");
   expect(profile).toMatchObject({
     devicePreset: "iphone-15-pro",
     screenWidth: 393,
     screenHeight: 852,
-    platformOs: "windows",
+    // Emulation runs on this computer's desktop engine; a foreign persona
+    // (e.g. macOS on Windows) makes the runtime refuse to launch.
+    platformOs: "linux",
   });
   expect(profile.ua).toContain("iPhone");
   expect(hasMobilePreset(profile as { devicePreset?: string })).toBe(true);

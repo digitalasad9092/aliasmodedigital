@@ -148,7 +148,7 @@ export async function fetchAppMode(): Promise<AppModeConfig> {
   const response = await fetch(path);
   const body = await apiJson(response, path);
   if (body.mode !== "unconfigured" && body.mode !== "local" && body.mode !== "cloud") {
-    throw new Error(body.error || "AliasMode returned an invalid application mode");
+    throw new Error(body.error || "AXD Browser returned an invalid application mode");
   }
   return body as AppModeConfig;
 }
@@ -201,7 +201,7 @@ export async function selectAppMode(mode: "local" | "cloud"): Promise<any> {
     body: JSON.stringify({ mode }),
   });
   const body = await apiJson(response, path);
-  if (!response.ok || body.ok !== true) throw new Error(body.error || "Could not save AliasMode mode");
+  if (!response.ok || body.ok !== true) throw new Error(body.error || "Could not save AXD Browser mode");
   return body;
 }
 
@@ -500,7 +500,7 @@ export async function fetchHealth(): Promise<HealthResult> {
   const path = "/ui/api/health";
   const response = await fetch(path);
   const body = await apiJson(response, path);
-  if (body.ok !== true) throw new Error(body.error || "AliasMode health check failed");
+  if (body.ok !== true) throw new Error(body.error || "AXD Browser health check failed");
   return { ok: true, version: String(body.version ?? "unknown"), root: String(body.root ?? ""), ...(typeof body.logDir === "string" ? { logDir: body.logDir } : {}) };
 }
 
@@ -521,10 +521,10 @@ async function apiJson(response: Response, path: string): Promise<any> {
   } catch {
     const contentType = response.headers.get("content-type") || "unknown content type";
     const guidance = response.status >= 500
-      ? "The local server failed before it could return JSON; check aliasmode.log, restart AliasMode, then reload this page."
-      : "The dashboard and local server may be on different versions; stop AliasMode, update it, restart it, then reload this page.";
+      ? "The local server failed before it could return JSON; check aliasmode.log, restart AXD Browser, then reload this page."
+      : "The dashboard and local server may be on different versions; stop AXD Browser, update it, restart it, then reload this page.";
     throw new Error(
-      `AliasMode API ${path} returned non-JSON (${response.status}, ${contentType}). ` +
+      `AXD Browser API ${path} returned non-JSON (${response.status}, ${contentType}). ` +
       guidance,
     );
   }
@@ -539,7 +539,7 @@ export async function fetchProfiles(): Promise<UiRoster> {
   const path = "/ui/api/profiles";
   const r = await fetch(path);
   const body = await apiJson(r, path);
-  if (!Array.isArray(body.profiles)) throw new Error(body.error || "AliasMode API returned no profile roster");
+  if (!Array.isArray(body.profiles)) throw new Error(body.error || "AXD Browser API returned no profile roster");
   return {
     profiles: body.profiles.map((profile: UiProfile) => {
       const engine = profile.engine === "firefox" ? "firefox" : "chromium";

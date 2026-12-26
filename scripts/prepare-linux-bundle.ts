@@ -5,6 +5,7 @@ import { FIREFOX_RUNTIME_VERSION, firefoxBuildForHost, installFirefox } from "..
 import { installSourceNode } from "../source-runtime.ts";
 import { ALIASMODE_VERSION } from "../version.ts";
 import { compileSidecar, stageAgentRuntime } from "./prepare-windows-bundle.ts";
+import { writeAxdIcons } from "./axd-icons.ts";
 
 const BUN_TARGET = "bun-linux-x64-baseline";
 const RUST_TARGET = "x86_64-unknown-linux-gnu";
@@ -13,6 +14,7 @@ export async function prepareLinuxBundle(cwd = process.cwd()): Promise<void> {
   if (process.platform !== "linux" || process.arch !== "x64") {
     throw new Error("Linux bundle preparation requires Linux x64");
   }
+  writeAxdIcons(resolve(cwd));
   const tauri = join(resolve(cwd), "src-tauri");
   const staging = join(tauri, "target", "desktop-staging");
   const firefoxRoot = join(tauri, "resources", "firefox");

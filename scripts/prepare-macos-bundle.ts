@@ -6,6 +6,7 @@ import { FIREFOX_RUNTIME_VERSION, firefoxBuildForHost, installFirefox } from "..
 import { installSourceNode } from "../source-runtime.ts";
 import { ALIASMODE_VERSION } from "../version.ts";
 import { compileSidecar, stageAgentRuntime } from "./prepare-windows-bundle.ts";
+import { writeAxdIcons } from "./axd-icons.ts";
 
 async function run(command: string[]): Promise<void> {
   const child = Bun.spawn(command, { stdout: "inherit", stderr: "inherit" });
@@ -17,6 +18,7 @@ export async function prepareMacosBundle(cwd = process.cwd()): Promise<void> {
     throw new Error("macOS bundle preparation requires macOS");
   }
   // Tauri builds for this Mac's processor. Every Mac that runs macOS 13, which Bun needs, has AVX2.
+  writeAxdIcons(resolve(cwd));
   const [bunTarget, rustTarget] = process.arch === "arm64"
     ? ["bun-darwin-arm64", "aarch64-apple-darwin"]
     : ["bun-darwin-x64", "x86_64-apple-darwin"];

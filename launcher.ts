@@ -278,7 +278,7 @@ const PREFLIGHT_GUIDANCE = {
   firefox_fonts_download: "The fonts for this profile's operating system could not be downloaded. Check your internet connection, then open the profile again.",
   cloakbrowser_download: "CloakBrowser could not be downloaded. Check your internet connection, then open the profile again.",
   chromium155_host: "AliasMode Chromium requires Windows x64, macOS, or Linux x64.",
-  chromium155_macos_on_windows: "AliasMode Chromium cannot open a macOS profile on Windows. Open it on a Mac, or set its operating system to Windows.",
+  chromium155_macos_on_windows: "AXD Chromium cannot open a macOS profile on Windows. Open it on a Mac, or set its operating system to Windows.",
   chromium_sandbox: "This Linux computer blocks the Chrome sandbox. Run the AliasMode install command again. It asks for your password once to allow Chrome.",
   chromium155_download: "AliasMode Chromium could not be downloaded. Check your internet connection, then open the profile again.",
   stored_identity: "The saved browser launch does not match this profile's current identity. Close the existing browser, then reopen the profile.",
@@ -1467,7 +1467,7 @@ export class Launcher {
     }
     // The engine gives its child processes a macOS identity on a command line longer than Windows
     // allows (32,767 characters), and the browser stops at once ("GPU process isn't usable").
-    if (profile.chromiumRuntime && this.hostPlatform === "win32" && (profile.platformOs || platformFromUA(profile.ua)) === "macos") {
+    if (profile.chromiumRuntime && this.hostPlatform === "win32" && !hasMobilePreset(profile) && (profile.platformOs || platformFromUA(profile.ua)) === "macos") {
       throw new BrowserLaunchError("preflight", "chromium155_macos_on_windows");
     }
     // A legacy imported mobile persona (no AXD device preset) still cannot
@@ -1540,7 +1540,7 @@ export class Launcher {
     // A mobile/tablet emulation profile opens a device-shaped window; the
     // CDP device-metrics override sets the exact layout viewport and DPR.
     const [winW, winH] = isMobilePreset(devicePreset)
-      ? [devicePreset!.viewportWidth, Math.min(devicePreset!.viewportHeight + 80, 1200)]
+      ? [Math.max(devicePreset!.viewportWidth, 420), Math.min(devicePreset!.viewportHeight + 80, 1200)]
       : launchWindowSize(screen.screenWidth, screen.screenHeight, this.windowWidthScale, this.windowHeightScale);
     const args = [
       `--remote-debugging-port=${port}`,

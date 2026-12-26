@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
 import { I18nProvider } from "./i18n.tsx";
-import { PROXY_SRC, ProxyProviderOffer, ProxyStoreContext } from "./proxy-offer.tsx";
+import { PROXY_SRC } from "./proxy-offer.tsx";
 import { storeEvents } from "./store-events.ts";
 import { ProxiesPage } from "./proxies.tsx";
 import {
@@ -176,7 +176,7 @@ function liveCloud(override: (method: string, path: string, body: any) => Respon
   });
 }
 
-test("an older Cloud without the wallet answers 404, so the store stays hidden and offers stay NobleProxy links", async () => {
+test("an older Cloud without the wallet answers 404, so the store stays hidden", async () => {
   fakeCloud(() => new Response("404 Not Found", { status: 404, headers: { "content-type": "text/plain" } }));
   expect(await loadStoreState()).toEqual({ available: false });
   fakeCloud(noRoute);
@@ -185,13 +185,6 @@ test("an older Cloud without the wallet answers 404, so the store stays hidden a
   globalThis.fetch = (async () => { throw new TypeError("offline"); }) as unknown as typeof fetch;
   expect(await loadStoreState()).toEqual({ available: false });
 
-  const link = render(<ProxyProviderOffer placement="proxies-check" />);
-  expect(link).toContain('href="https://nobleproxy.com/t/aliasmode?src=proxies-check"');
-  const opened: number[] = [];
-  const inApp = render(<ProxyStoreContext.Provider value={(quantity) => opened.push(quantity)}><ProxyProviderOffer placement="proxies-no-proxy" missing={3} /></ProxyStoreContext.Provider>);
-  expect(inApp).not.toContain("nobleproxy.com");
-  expect(inApp).toContain("<button");
-  expect(inApp).toContain("3 profiles have no proxy");
 });
 
 test("the live Cloud bodies reach the page unchanged: balance, owned proxies and catalog", async () => {
@@ -772,7 +765,7 @@ test("every wallet and store string has Russian and Chinese text", async () => {
     ...[...source.matchAll(/\bt\("((?:[^"\\]|\\.)*)"/g)].map((match) => match[1]!),
     ...[...source.matchAll(/StoreError\("([^"]+)"/g)].map((match) => match[1]!),
     ...[...source.slice(source.indexOf("const ENTRY_LABELS"), source.indexOf("};", source.indexOf("const ENTRY_LABELS"))).matchAll(/: "([^"]+)"/g)].map((match) => match[1]!),
-    "Buy proxies", "Buy static residential proxies in the app and give each profile its own IP.",
+    "Buy proxies",
   ]);
   expect(keys.size).toBeGreaterThan(60);
   for (const catalog of [ruRU, zhCN] as Array<Record<string, string>>) {
@@ -900,18 +893,12 @@ test("My proxies without any order shows one calm empty state; owners get a Buy 
   expect(member).not.toContain('class="btn primary">Buy proxies</button>');
 });
 
-test("Local mode shows the proxy list under the NobleProxy link", () => {
+test("Local mode shows the proxy list with no third-party offer card", () => {
   const local = render(<ProxiesPage active groups={["", "Team"]} onChanged={noop} profilesWithoutProxy={3} />);
-  expect(local.indexOf('class="tools-panel proxy-list"')).toBeGreaterThan(local.indexOf('class="proxy-referral"'));
-  expect(local).toContain('href="https://nobleproxy.com/t/aliasmode?src=proxies-no-proxy&amp;qty=3"');
-  expect(local).toContain("3 profiles have no proxy");
+  expect(local).toContain('class="tools-panel proxy-list"');
+  expect(local).not.toContain("proxy-referral");
+  expect(local).not.toContain("nobleproxy.com");
   expect(local).not.toContain("store-page");
-  expect(local).not.toContain("Proxy tools<");
-  // One NobleProxy card, also with no profile missing a proxy.
-  expect(local.match(/class="proxy-referral"/g)).toHaveLength(1);
-  const allSet = render(<ProxiesPage active groups={[""]} onChanged={noop} profilesWithoutProxy={0} />);
-  expect(allSet.match(/class="proxy-referral"/g)).toHaveLength(1);
-  expect(allSet).toContain("src=proxies-check");
 });
 
 test("the sidebar has one Proxies item and no Wallet or Logs item; logs open from Settings", async () => {
@@ -954,21 +941,6 @@ async function until(check: () => boolean) {
 const sentEvents = (requests: Array<{ path: string; body: any }>) =>
   requests.filter((request) => request.path === "/store/events").flatMap((request) => request.body.events.map(({ type, src }: any) => `${type}:${src}`));
 
-test("every in-app offer opens the store with the same src slug as its NobleProxy link", () => {
-  const placements = ["profile-dialog", "profile-dialog-check-failed", "import-no-proxy", "proxies-no-proxy", "proxies-check", "proxies-check-failed"] as const;
-  for (const placement of placements) {
-    expect(PROXY_SRC).toContain(placement);
-    // Local mode: the link is unchanged.
-    expect(render(<ProxyProviderOffer placement={placement} missing={2} />)).toContain(`href="https://nobleproxy.com/t/aliasmode?src=${placement}&amp;qty=2"`);
-    // Cloud mode: the button opens the store with that slug.
-    const opened: Array<[number, string]> = [];
-    const offer = capture(() => ProxyProviderOffer({ placement, missing: 2 }), (child) =>
-      <ProxyStoreContext.Provider value={(quantity, src) => opened.push([quantity, src])}>{child}</ProxyStoreContext.Provider>);
-    findAll(offer, (element) => element.type === "button")[0]!.props.onClick();
-    expect(opened).toEqual([[2, placement]]);
-  }
-});
-
 test("buttons inside the store open the shop as my-proxies-buy-more and success-buy-more; the shop gets the opening src", () => {
   const entered: string[] = [];
   const page = capture(() => StorePage({ state: snapshot(), role: "owner", selectedProfileIds: [], src: "proxies-tab", entryKey: 3, onReload: noop, onProfilesChanged: noop, onEnter: (src) => entered.push(src) }));
@@ -981,10 +953,10 @@ test("buttons inside the store open the shop as my-proxies-buy-more and success-
   expect(findAll(capture(() => StorePage({ state: snapshot(), role: "owner", selectedProfileIds: [], onReload: noop, onProfilesChanged: noop })), (element) => element.type === ProxyShop)[0]!.props.src).toBe("direct");
 });
 
-test("Cloud link mode: the Buy tab links to NobleProxy, the wallet stays, and the app follows proxyStoreMode", async () => {
+test("Cloud link mode: the Buy tab shows no third-party offer, the wallet stays, and the app follows proxyStoreMode", async () => {
   const page = capture(() => StorePage({ state: snapshot(), sellsProxies: false, role: "owner", selectedProfileIds: [], onReload: noop, onProfilesChanged: noop }));
   expect(findAll(page, (element) => element.type === ProxyShop)).toHaveLength(0);
-  expect(findAll(page, (element) => element.type === ProxyProviderOffer).map((element) => element.props.placement)).toEqual(["proxies-tab"]);
+  expect(render(page)).toContain("Proxy buying is not available in this workspace.");
   expect(findAll(page, (element) => element.props?.className === "store-balance-chip")).toHaveLength(1);
   const app = await Bun.file(new URL("./app.tsx", import.meta.url)).text();
   expect(app).toContain('const storeSells = !!storeSnapshot && storeSnapshot.wallet.proxyStoreMode !== "link";');
@@ -1002,12 +974,11 @@ test("the Buy tab view and the app's entry points record their src (wiring in th
   // entry_click: one function records every way in and makes it the store's src.
   expect(app).toContain('trackStoreEvent("entry_click", src);\n    setStoreEntry((current) => ({ src, key: current.key + 1 }));');
   expect(app).toContain("const openStore = useCallback((quantity: number, src: ProxySrc) => {\n    enterStore(src);");
-  expect(app).toContain('onClick={() => openStore(0, "sidebar-cart")}><CartIcon /></button>');
   expect(app).toContain('if (storeSnapshot) { if (storeSells) enterStore("proxies-tab"); void cloudStore.reload(); }');
   expect(app).toContain('active={view === "proxies"} src={storeEntry.src} entryKey={storeEntry.key}\n            onEnter={enterStore}');
-  // Events go to Cloud only while the Cloud store is available; Local mode keeps the NobleProxy link.
+  // Events go to Cloud only while the Cloud store is available.
   expect(app).toContain("useStoreEvents(storeSells);");
-  expect(app).toContain('href={proxyOfferUrl("sidebar-cart", language)}');
+  expect(app).not.toContain("proxyOfferUrl");
 });
 
 test("Buy records pay_click with the opening src, and the purchase sends that src to Cloud", async () => {

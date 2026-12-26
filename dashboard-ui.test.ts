@@ -100,7 +100,7 @@ test("Account settings prepares and protects one app-owned Remote MCP connector"
   expect(app).toContain('remoteMcpTokenVisible ? remoteMcp.token : "••••••••••••••••••••••••"');
   expect(app).toContain('{t("Connect Claude.ai or ChatGPT")}</strong>');
   expect(app).toContain('t("Paste the MCP server URL and select Connect.")');
-  expect(app).toContain('t("Sign into AliasMode and select Allow.")');
+  expect(app).toContain('t("Sign into AXD Browser and select Allow.")');
   expect(app).toContain('t("Claude.ai and ChatGPT use OAuth and do not need the access key.")');
   expect(app).not.toContain('web connectors are not supported');
   expect(app).toContain('t("Regenerate key")');
@@ -163,62 +163,33 @@ test("dashboard lists the supported profile platforms", () => {
   }
 });
 
-test("New and Edit profile dialogs check proxies and show only relevant provider offers", () => {
+test("New and Edit profile dialogs check proxies and show no third-party provider offers", () => {
   const createModal = app.slice(app.indexOf("{showCreate && ("), app.indexOf("{editId && ("));
   const editModal = app.slice(app.indexOf("{editId && ("), app.indexOf("{showBulk && ("));
-
-  expect(proxyOffer).toContain('const PROXY_PROVIDER_URL = "https://nobleproxy.com/t/aliasmode";');
-  // Every link names its placement, so NobleProxy can report which one sells.
-  expect(proxyOffer).toContain('url.searchParams.set("src", placement);');
-  expect(app).not.toContain("<ProxyProviderOffer />");
-  expect(app).not.toContain("<ProxyProviderOffer replacement />");
-  expect(proxyOffer).toContain("replacement ?");
+  // AXD Browser carries no buy-proxy affiliate offers anywhere.
+  expect(app).not.toContain("ProxyProviderOffer");
+  expect(app).not.toContain("proxyOfferUrl");
+  expect(proxyOffer).not.toContain("nobleproxy");
   expect(app).not.toContain("outreachproxy.com");
-  expect(app).not.toContain("OutreachProxy");
   for (const modal of [createModal, editModal]) {
     expect(modal).toContain("Check proxy");
     expect(modal).toContain("<ProxyCheckFeedback");
   }
-  expect(proxyOffer).toContain('target="_blank"');
-  expect(proxyOffer).toContain('rel="noreferrer"');
-  // A profile that already has a proxy keeps the offer, so Edit profile shows it too.
-  expect(app).toContain('if (!result) return <ProxyProviderOffer placement="profile-dialog" />;');
-  // In the desktop app the shell plugin cancels outside-link clicks that reach <body>.
-  // The root stops them first, so the shell's allowlist opens the link.
+  expect(app).toContain('if (!result) return null;');
   expect(app).toContain(`if (event.target instanceof Element && event.target.closest('a[target="_blank"]')) event.stopPropagation();`);
-  expect(proxyOffer).toContain('aria-label={t("Buy static residential proxies from NobleProxy at the AliasMode user price (opens externally)")}');
-  expect(proxyOffer).toContain('replacement ? t("Buy Replacement Proxy") : t("Buy Static Residential Proxy")');
-  // The offer is an AliasMode-only price, not a sale banner.
-  expect(proxyOffer).toContain("AliasMode price");
-  expect(proxyOffer).toContain("Only AliasMode users pay 40% less");
-  expect(proxyOffer).not.toContain("40% OFF");
-  expect(proxyOffer).not.toContain("Need a proxy?");
   expect(app).toContain('if (k === "proxyType" || k === "host" || k === "port" || k === "user" || k === "pass")');
   expect(app).toContain('if (k === "proxy" || k === "proxyType") {\n      resetEditProxyCheck();');
   expect(app).toContain("generation === createProxyCheckGeneration.current");
   expect(app).toContain("generation === editProxyCheckGeneration.current");
-  expect(app).toContain("createProxyCheckGeneration.current++");
-  expect(app).toContain("editProxyCheckGeneration.current++");
   expect(createModal).toContain('className="btn primary" disabled={creating}');
   expect(editModal).toContain('className="btn primary" disabled={editSaving || editLoading || timezoneBusy}');
   for (const tone of ["working", "unstable", "failed", "unavailable"]) {
     expect(styles).toContain(`.proxy-check-result.${tone}`);
   }
-  expect(styles).toContain(".proxy-referral {");
-  expect(styles).toContain(".proxy-referral:focus-visible");
-  // Local mode shows one offer above both Proxies tools: it names how many
-  // profiles have no proxy, or offers proxies (replacements after failed checks).
   const proxiesPage = readFileSync(join(import.meta.dir, "web", "proxies.tsx"), "utf8");
-  // Two cards on the page (only one shows at a time) and one in Replace proxies, for the proxies that replacement still needs.
-  expect(proxiesPage.match(/<ProxyProviderOffer /g)).toHaveLength(3);
-  expect(proxiesPage).toContain('<ProxyProviderOffer placement="proxies-check-failed" replacement quantity={needed - (fromSaved ? spare : pasted)} />');
-  expect(proxiesPage).toContain('<ProxyProviderOffer placement="proxies-no-proxy" missing={profilesWithoutProxy} />');
+  expect(proxiesPage).not.toContain("ProxyProviderOffer");
   expect(app).toContain("const profilesWithoutProxy = isCloudMode ? 0 : profiles.filter((p) => !p.proxy?.trim()).length;");
-  expect(app).toContain('<ProxyProviderOffer placement="import-no-proxy" missing={profilesWithoutProxy} />');
-  // Sidebar cart beside Proxies opens the same offer; the icon rail hides it.
-  expect(app).toContain('className="navbuy"');
-  expect(app).toContain('href={proxyOfferUrl("sidebar-cart", language)}');
-  expect(styles).toContain(".sidebar.collapsed .navbuy { display: none; }");
+  expect(app).not.toContain('className="navbuy"');
 });
 
 test("dashboard selects browser for new profiles", () => {
@@ -249,19 +220,19 @@ test("dashboard selects browser for new profiles", () => {
   expect(editModal).not.toContain('setEF("chromiumRuntime"');
   // New profiles start on this computer's default engine: AliasMode Chromium on Windows, AliasMode
   // Firefox on macOS and Linux. Chromium 155 is AliasMode Chromium on every computer.
-  expect(app).toContain('return chromiumRuntime ? "AliasMode Chromium" : "CloakBrowser";');
+  expect(app).toContain('return chromiumRuntime ? "AXD Chromium" : "CloakBrowser";');
   expect(app).not.toContain("155 beta");
   expect(app).toContain('setForm({ ...BLANK_FORM, engine: appMode?.defaultEngine ?? "chromium", chromiumRuntime: appMode?.defaultChromiumRuntime ?? "", group:');
   // Chrome version: 155 is the default where this computer can run it, and 146 stays the default
   // elsewhere. 155 works in Local and Cloud, not legacy Remote. Choosing 146 asks for CloakBrowser.
   expect(createModal).toContain('{form.engine === "chromium" && !appMode?.legacyRemote && !appMode?.chromiumRuntime && (');
   // A Mac runs CloakBrowser 145: CloakBrowser publishes no Mac build after it.
-  expect(createModal).toContain('? <><option value="aliasmode">{t("AliasMode Chromium 159 (default)")}</option><option value="">{appMode.hostOs === "macos" ? t("CloakBrowser 145") : t("CloakBrowser 146")}</option></>');
-  expect(createModal).toContain(': <><option value="">{appMode?.hostOs === "macos" ? t("CloakBrowser 145 (default)") : t("CloakBrowser 146 (default)")}</option><option value="aliasmode">{t("AliasMode Chromium 159")}</option></>}');
+  expect(createModal).toContain('? <><option value="aliasmode">{t("AXD Chromium 159 (default)")}</option><option value="">{appMode.hostOs === "macos" ? t("CloakBrowser 145") : t("CloakBrowser 146")}</option></>');
+  expect(createModal).toContain(': <><option value="">{appMode?.hostOs === "macos" ? t("CloakBrowser 145 (default)") : t("CloakBrowser 146 (default)")}</option><option value="aliasmode">{t("AXD Chromium 159")}</option></>}');
   expect(app).toContain('chromiumRuntime: "" as "" | "aliasmode"');
   expect(app).toContain('...(form.engine === "chromium" && !appMode?.legacyRemote ? { chromiumRuntime: form.chromiumRuntime || "cloakbrowser" } : {}),');
   // A CloakBrowser choice or profile shows the linkability note, in every bundled language.
-  const note = "CloakBrowser profiles on one computer can be linked to each other. Use AliasMode Chromium or AliasMode Firefox for separate identities.";
+  const note = "CloakBrowser profiles on one computer can be linked to each other. Use AXD Chromium or AXD Firefox for separate identities.";
   expect(app).toContain(`const CLOAKBROWSER_NOTE = "${note}";`);
   expect(createModal).toMatch(/<small>\{!form\.chromiumRuntime\s+\? t\(CLOAKBROWSER_NOTE\)/);
   expect(editModal).toContain('{editEngine === "chromium" && !editChromiumRuntime && <small>{t(CLOAKBROWSER_NOTE)}</small>}');
@@ -280,7 +251,7 @@ test("dashboard selects browser for new profiles", () => {
   expect(app).not.toContain("CloakBrowser controls the other values");
   for (const locale of ["ru-RU", "zh-CN", "zh-TW"]) {
     const catalog = JSON.parse(readFileSync(join(import.meta.dir, "web", "locales", `${locale}.json`), "utf8"));
-    expect(catalog[note]).toContain("AliasMode Chromium");
+    expect(catalog[note]).toContain("AXD Chromium");
     for (const hint of hints) expect(catalog[hint]).toBeTruthy();
   }
   expect(app).toContain('Native Firefox profile · Playwright, MCP, and Firefox add-ons');
@@ -715,7 +686,7 @@ test("the dashboard typeface is bundled, never fetched at runtime", () => {
 });
 
 test("New profile and Edit are instant dialogs; Scripts, Settings and Extensions are pages", () => {
-  expect(app).toContain('useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent" | "help">("profiles")');
+  expect(app).toContain('useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help">("profiles")');
   expect(app).toContain("const [showCreate, setShowCreate] = useState(false);");
   expect(app).toContain('aria-labelledby="create-profile-title"');
   expect(app).toContain('aria-labelledby="edit-profile-title"');
@@ -910,16 +881,12 @@ test("the second accent marks identity, and the credit matches the website", () 
   expect(styles).toContain(".sidebar.collapsed .footer-mark { display: none; }");
 });
 
-test("the project links match the site footer and this repository", () => {
-  // The GitHub URL is this repo's own origin — the two cannot drift apart.
-  expect(app).toContain('href: "https://github.com/aliasmode/aliasmode"');
-  expect(app).toContain('href: "https://t.me/aliasmode"');
-  // Outbound links from a desktop shell must not hand the opener over.
-  const links = app.slice(app.indexOf("const PROJECT_LINKS"), app.indexOf("] as const;", app.indexOf("const PROJECT_LINKS")));
-  expect(links).toContain("github.com");
-  expect(links).toContain("t.me");
-  expect(app).toContain('aria-label={t("AliasMode on {name}", { name: link.label })}');
-  expect(styles).toContain(".help-menu a.pop-item");
+test("no upstream community or support links are promoted in the UI", () => {
+  expect(app).not.toContain("t.me/aliasmode");
+  expect(app).not.toContain("aliasmode.com/support");
+  expect(app).not.toContain("PROJECT_LINKS");
+  // Apache-2.0 attribution remains in About/Help only.
+  expect(app).toContain("Built on the open-source AliasMode project, licensed under Apache-2.0.");
 });
 
 test("Extensions is a page, consistent with the rest of the shell", () => {
@@ -955,7 +922,7 @@ test("the dark theme is a token swap, and native controls follow it", () => {
   expect(app).toContain('media.addEventListener("change", apply)');
 });
 
-test("the sidebar offers extension management in both modes and a support link", () => {
+test("the sidebar offers extension management in both modes", () => {
   // The extension registry is local in both modes; Cloud profiles carry their
   // assignments and load matching local uploads at launch.
   expect(app).toContain('<Icon name="puzzle" /><span className="navlabel">{t("Extensions")}</span>');
@@ -963,24 +930,15 @@ test("the sidebar offers extension management in both modes and a support link",
   expect(nav).not.toMatch(/\{isCloudMode\s*&&\s*\(?\s*<button[^>]*setView\("extensions"\)/);
   const extensions = nav.slice(nav.lastIndexOf("<button", nav.indexOf('data-tip={t("Extensions")}')), nav.indexOf("</button>", nav.indexOf('data-tip={t("Extensions")}')));
   expect(extensions).not.toContain("isCloudMode");
-  // Small support entry that opens the support chat on aliasmode.com.
-  expect(app).toContain('href="https://aliasmode.com/support/"');
-  expect(app).toContain('{t("AliasMode support (upstream)")}');
+  expect(app).not.toContain("aliasmode.com/support");
   expect(app).toContain('<Icon name="help" /><span className="navlabel">{t("Help")}</span>');
 });
 
-test("Support AliasMode opens from the sidebar, Settings and the wallet, and the prompt card stays off the Agent page", () => {
-  const foot = app.slice(app.indexOf('<div className="sidefoot">'), app.indexOf('href="https://aliasmode.com/support/"'));
-  expect(foot).toContain('onClick={() => setSupportSource("sidebar")}');
-  expect(foot).toContain('{t("Support AliasMode")}');
-  expect(app).toContain('setSupportSource("settings")');
-  expect(app).toContain('onSupport={() => setSupportSource("wallet")}');
-  expect(app).toContain('setSupportSource("prompt-card")');
-  expect(app).toContain('supportPrompt.visible && !supportSource && view !== "agent"');
-  // Every successful open counts toward the prompt card's 20 opens.
-  expect(app).not.toContain("act(p.id, openProfile)");
+test("no Support AliasMode entry points remain", () => {
+  expect(app).not.toContain("setSupportSource");
+  expect(app).not.toContain('t("Support AliasMode")');
+  expect(app).not.toContain('import "./support.css";');
   expect(app).toContain("bulkRun(openCountedProfile");
-  expect(app).toContain('import "./support.css";');
 });
 
 test("editable Cloud selections expose exports and Edit from file", () => {
@@ -1063,21 +1021,10 @@ test("Firefox shows its screen, editable at creation and when editing", () => {
   expect(app).toContain('t("Leave a field blank to keep it automatic. A timezone you type stays when the proxy changes.")');
 });
 
-test("Services page sits in the sidebar, can be hidden, and links only through aliasmode.com/go/", () => {
-  const services = readFileSync(join(import.meta.dir, "web", "services.tsx"), "utf8");
-  const shell = readFileSync(join(import.meta.dir, "src-tauri", "src", "lib.rs"), "utf8");
-  expect(app).toContain('{!appMode?.servicesHidden && <button type="button" className={`navitem${view === "services" ? " active" : ""}`}');
-  expect(app).toContain('<ServicesPage active={view === "services"} />');
-  expect(app).toContain('checked={!appMode.servicesHidden} onChange={(event) => void showServices(event.target.checked)}');
-  // The page loads its list only when it is open.
-  expect(services).toContain("if (!active) return;\n    let current = true;\n    fetchServices()");
-  // Visit buttons open the counted redirect; the desktop shell allows exactly that address form.
-  expect(services).toContain("export const serviceVisitUrl = (slug: string) => `https://aliasmode.com/go/${slug}`;");
-  expect(services).toContain('href={serviceVisitUrl(service.slug)} target="_blank" rel="noreferrer"');
-  expect(shell).toContain('url.strip_prefix("https://aliasmode.com/go/")');
-  expect(services).toContain('t("Our pick")');
-  expect(services).toContain('t("Sponsored")');
-  expect(services).toContain('className="tools-footnote"');
+test("no Services marketplace page in the AXD shell", () => {
+  expect(app).not.toContain("ServicesPage");
+  expect(app).not.toContain('setView("services")');
+  expect(app).not.toContain("Show Services in the sidebar");
 });
 
 test("Agent page sits under All profiles, takes selected profiles, and tops up through the wallet", () => {

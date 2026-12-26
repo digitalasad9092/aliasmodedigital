@@ -4,18 +4,12 @@ import { type CSSProperties, Fragment as KeyedFragment, useCallback, useEffect, 
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import "./proxies.css";
-import "./services.css";
 import "./agent.css";
-import "./support.css";
-import "./community.css";
 import { AgentHost } from "./agent.tsx";
-import { TelegramPrompt, useTelegramPrompt } from "./community.tsx";
-import { HeartIcon, SupportPanel, SupportPromptCard, SupporterBadge, DEFAULT_SUPPORT_CENTS, isActiveSupporter, supportBonusCents, supporterOf, tiersOf, useSupportPrompt, useSupportStatus, type SupportSource } from "./support.tsx";
 import { ProxiesPage, proxyProblemCount, proxyRequest, useProxyAutoCheck, type ProxyFilter } from "./proxies.tsx";
 import type { ProxyHealth, SavedProxyView } from "../proxy-tools-types.ts";
 import { readPref, writePref } from "./shell-prefs.ts";
-import { ServicesPage } from "./services.tsx";
-import { CartIcon, ProxyProviderOffer, ProxyStoreContext, proxyOfferUrl, type ProxySrc } from "./proxy-offer.tsx";
+import { ProxyStoreContext, type ProxySrc } from "./proxy-offer.tsx";
 import { ReplacementBuy, StorePage, useCloudStore } from "./store.tsx";
 import { trackStoreEvent, useStoreEvents } from "./store-events.ts";
 import { TrashPage } from "./trash.tsx";
@@ -68,7 +62,6 @@ import {
   resendCloudSignUp,
   verifyCloudSignUp,
   selectAppMode,
-  saveServicesHidden,
   fetchProfiles,
   serialLoader,
   fetchHealth,
@@ -175,7 +168,7 @@ const REFRESH_MS = 3000;
 const PROFILE_PAGE_SIZE = 50;
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent" | "help", string> = {
+const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help", string> = {
   profiles: "Profiles",
   bulk: "Bulk Create",
   mobile: "Mobile Profiles",
@@ -185,7 +178,6 @@ const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "presets" | "scripts"
   extensions: "Extensions",
   proxies: "Proxies",
   trash: "Trash",
-  services: "Services",
   agent: "Agent",
   help: "Help & Support",
 };
@@ -434,23 +426,6 @@ const ICONS = {
 } as const;
 
 type IconName = keyof typeof ICONS;
-
-/**
- * Official project links, mirroring the footer on aliasmode.com. The GitHub URL
- * is this repository's own origin, so the two can never drift apart.
- */
-const PROJECT_LINKS = [
-  {
-    href: "https://github.com/aliasmode/aliasmode",
-    label: "GitHub",
-    path: "M12 .3a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.4 5.4 18.4 5.7 18.4 5.7c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .3z",
-  },
-  {
-    href: "https://t.me/aliasmode",
-    label: "Telegram",
-    path: "M23.91 3.79 20.3 20.84c-.25 1.21-.98 1.5-1.99.93l-5.49-4.05-2.65 2.55c-.3.3-.55.55-1.12.55l.4-5.63 10.24-9.25c.45-.4-.1-.62-.69-.22L6.44 13.09.2 11.14c-1.36-.42-1.38-1.36.28-2.01L22.17 1.8c1.13-.42 2.12.26 1.74 1.99Z",
-  },
-] as const;
 
 function Icon({ name, className }: { name: IconName; className?: string }) {
   return (
@@ -826,7 +801,7 @@ const FINGERPRINT_EDIT_WARNING = `These settings work together. Changing them ca
 
 Save fingerprint changes?`;
 
-const CLOAKBROWSER_NOTE = "CloakBrowser profiles on one computer can be linked to each other. Use AliasMode Chromium or AliasMode Firefox for separate identities.";
+const CLOAKBROWSER_NOTE = "CloakBrowser profiles on one computer can be linked to each other. Use AXD Chromium or AXD Firefox for separate identities.";
 
 /** "Client/Platform" on two lines: the parent path above, the last part below. Each line gets the full
     column width, so a long folder name never hides which client folder the profile is in. */
@@ -854,8 +829,8 @@ const ENGINE_MARKS = {
 } as const;
 
 function browserLabel(engine: "chromium" | "firefox", chromiumRuntime?: string): string {
-  if (engine === "firefox") return "AliasMode Firefox";
-  return chromiumRuntime ? "AliasMode Chromium" : "CloakBrowser";
+  if (engine === "firefox") return "AXD Firefox";
+  return chromiumRuntime ? "AXD Chromium" : "CloakBrowser";
 }
 
 /** The profile-editor fields a preset sets. Blank settings keep the profile's value; Firefox keeps its operating system. */
@@ -1090,9 +1065,9 @@ function FingerprintSettings({
         })}
         <div className="hint">{t("We recommend keeping every setting automatic. Custom values can make the browser look inconsistent, easier to detect, and can trigger account checks.")}</div>
         <div className="hint">{onTimezoneChange
-          ? `${t("Leave a field blank to keep it automatic. A timezone you type stays when the proxy changes.")}${chromiumRuntime && cores ? ` ${t("AliasMode Chromium shows at most the processor count of the computer it runs on.")}` : ""}`
+          ? `${t("Leave a field blank to keep it automatic. A timezone you type stays when the proxy changes.")}${chromiumRuntime && cores ? ` ${t("AXD Chromium shows at most the processor count of the computer it runs on.")}` : ""}`
           : engine === "firefox"
-            ? t("AliasMode Firefox uses its native profile. Automation connects through Playwright instead of CDP, and add-ons come from addons.mozilla.org.")
+            ? t("AXD Firefox uses its native profile. Automation connects through Playwright instead of CDP, and add-ons come from addons.mozilla.org.")
             : t("The browser keeps the locked values coordinated. Screen and operating system are the only fingerprint settings you can override.")}</div>
         {onUndo && <button type="button" className="btn ghost" disabled={disabled} onClick={onUndo}>{t("Undo fingerprint edits")}</button>}
       </div>
@@ -1254,7 +1229,7 @@ function proxyFailureMessage(t: (s: string) => string, reason: ProxyCheckResult[
 
 function ProxyCheckFeedback({ hasProxy, state }: { hasProxy: boolean; state: ProxyCheckUiState }) {
   const { t } = useTranslation();
-  if (!hasProxy) return <ProxyProviderOffer placement="profile-dialog" />;
+  if (!hasProxy) return <p className="hint">{t("No proxy set. This profile will use your direct connection; add your own proxy above if you need one.")}</p>;
   if (state.error) {
     const invalid = state.error === "invalid";
     return (
@@ -1265,15 +1240,11 @@ function ProxyCheckFeedback({ hasProxy, state }: { hasProxy: boolean; state: Pro
             ? t("Proxy details are invalid. Check them and try again.")
             : t("Proxy check is unavailable. Try again later.")}</span>
         </div>
-        {invalid
-          ? <ProxyProviderOffer placement="profile-dialog-check-failed" replacement />
-          : <ProxyProviderOffer placement="profile-dialog" />}
       </>
     );
   }
   const result = state.result;
-  // A profile that already has a proxy keeps the offer, so it also shows in Edit profile.
-  if (!result) return <ProxyProviderOffer placement="profile-dialog" />;
+  if (!result) return null;
   const location = [result.city, result.region, result.country].filter(Boolean).join(", ");
   const exit = [result.ip ? `Exit IP: ${result.ip}` : "", location].filter(Boolean).join(" · ");
   if (result.status === "working") {
@@ -1283,7 +1254,6 @@ function ProxyCheckFeedback({ hasProxy, state }: { hasProxy: boolean; state: Pro
           <Icon name="check" className="sm" />
           <span><strong>{t("Proxy is working.")}</strong>{exit && <> {exit}.</>}{result.rotating && <> Rotating exit IPs detected.</>}</span>
         </div>
-        <ProxyProviderOffer placement="profile-dialog" />
       </>
     );
   }
@@ -1294,7 +1264,6 @@ function ProxyCheckFeedback({ hasProxy, state }: { hasProxy: boolean; state: Pro
           <Icon name="warning" className="sm" />
           <span><strong>{t("Proxy checks were mixed.")}</strong> {result.successes} of {result.attempts} succeeded.</span>
         </div>
-        <ProxyProviderOffer placement="profile-dialog-check-failed" replacement />
       </>
     );
   }
@@ -1305,7 +1274,6 @@ function ProxyCheckFeedback({ hasProxy, state }: { hasProxy: boolean; state: Pro
           <Icon name="alert" className="sm" />
           <span>{proxyFailureMessage(t, result.reason)}</span>
         </div>
-        <ProxyProviderOffer placement="profile-dialog-check-failed" replacement />
       </>
     );
   }
@@ -1315,7 +1283,6 @@ function ProxyCheckFeedback({ hasProxy, state }: { hasProxy: boolean; state: Pro
         <Icon name="activity" className="sm" />
         <span>{t("Proxy check is unavailable. Try again later.")}</span>
       </div>
-      <ProxyProviderOffer placement="profile-dialog" />
     </>
   );
 }
@@ -1381,7 +1348,7 @@ function App() {
   // "profiles" is the roster; "settings" replaces it in the same content area
   // rather than opening a dialog — Settings outgrew a modal. New profile and
   // Edit stay dialogs: short forms, and a page felt like too much ceremony.
-  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent" | "help">("profiles");
+  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help">("profiles");
   const [scriptRunOpen, setScriptRunOpen] = useState(false);
   const [scriptRunProfiles, setScriptRunProfiles] = useState<UiProfile[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -1487,9 +1454,6 @@ function App() {
   const [editForm, setEditForm] = useState<Record<string, string>>({});
   const [editInitialFingerprint, setEditInitialFingerprint] = useState<Record<string, string>>({});
   const [editInitialProxy, setEditInitialProxy] = useState({ proxy: "", proxyType: "http" });
-  const [outreachOfferDismissed, setOutreachOfferDismissed] = useState(() => {
-    try { return localStorage.getItem("aliasmode.offers.xreacherDismissed") === "1"; } catch { return false; }
-  });
   const [editProxyCheck, setEditProxyCheck] = useState<ProxyCheckUiState>(EMPTY_PROXY_CHECK);
   const editProxyCheckGeneration = useRef(0);
   const [editErr, setEditErr] = useState<string | null>(null);
@@ -1548,8 +1512,6 @@ function App() {
   // One source at a time: two full-height inputs stacked made it ambiguous which
   // one the Import button would actually read.
   const [bulkSource, setBulkSource] = useState<"file" | "paste">("file");
-  // After an import, offer proxies for the profiles that have none, until dismissed.
-  const [showImportOffer, setShowImportOffer] = useState(false);
   const bulkFileRef = useRef<HTMLInputElement>(null);
   const authGeneration = useRef(0);
   const remoteMcpInFlight = useRef<Promise<void> | null>(null);
@@ -1574,18 +1536,7 @@ function App() {
   // Cloud's proxyStoreMode "link" keeps the wallet (AI credits, renewals, owned proxies) but sells proxies on NobleProxy's page.
   const storeSells = !!storeSnapshot && storeSnapshot.wallet.proxyStoreMode !== "link";
   useStoreEvents(storeSells);
-  // Support AliasMode: the supporter record in Cloud mode, the panel's placement while it is open, and the prompt card.
-  const support = useSupportStatus(isCloudMode && workspaceReady && !restartRequired, `${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`);
-  const supporter = supporterOf(support.state);
-  const [supportSource, setSupportSource] = useState<SupportSource | null>(null);
-  const supportPrompt = useSupportPrompt({ eligible: isCloudMode && support.state?.available === true, supporter: isActiveSupporter(supporter) });
-  // The invitation to the Telegram group, once the workspace is on screen.
-  const telegramPrompt = useTelegramPrompt(!!appMode && workspaceReady && !restartRequired && loaded);
-  const openCountedProfile = async (id: string) => {
-    const result = await openProfile(id);
-    if (result?.ok !== false) supportPrompt.note({ kind: "open" });
-    return result;
-  };
+  const openCountedProfile = async (id: string) => openProfile(id);
   // Each way into the store records its placement; the Buy tab view, Pay and the purchase carry it.
   const [storeEntry, setStoreEntry] = useState<{ src: ProxySrc; key: number }>({ src: "direct", key: 0 });
   const enterStore = useCallback((src: ProxySrc) => {
@@ -2529,17 +2480,6 @@ function App() {
     writeSetting(THEME_KEY, choice);
     try { document.cookie = themeCookie(choice); } catch {}
   };
-  const [servicesSettingErr, setServicesSettingErr] = useState("");
-  const showServices = async (shown: boolean) => {
-    setServicesSettingErr("");
-    setAppMode((current) => current ? { ...current, servicesHidden: !shown } : current);
-    try {
-      await saveServicesHidden(!shown);
-    } catch (error) {
-      setAppMode((current) => current ? { ...current, servicesHidden: shown } : current);
-      setServicesSettingErr(error instanceof Error ? error.message : String(error));
-    }
-  };
   const toggleSidebar = () =>
     setSidebarCollapsed((collapsed) => {
       writeSetting(SIDEBAR_KEY, collapsed ? "0" : "1");
@@ -2732,7 +2672,7 @@ function App() {
   const startNewIdentity = async (profile: UiProfile) => {
     if (!await confirm({
       title: t("New identity"),
-      message: t("Start a new identity? This deletes this profile's cookies, logins, history, bookmarks, saved passwords and add-ons installed inside the browser, and gives it a new fingerprint. A Cloud profile is reset on every computer: other computers finish the reset when they next open it. Extensions assigned in AliasMode stay."),
+      message: t("Start a new identity? This deletes this profile's cookies, logins, history, bookmarks, saved passwords and add-ons installed inside the browser, and gives it a new fingerprint. A Cloud profile is reset on every computer: other computers finish the reset when they next open it. Extensions assigned in AXD Browser stay."),
       confirmLabel: t("Start new identity"),
       danger: true,
     })) return;
@@ -2848,7 +2788,6 @@ function App() {
       if (r.ok) {
         closeBulk();
         await load();
-        setShowImportOffer(true);
         const issues = r.errors?.length ? ` Reported ${r.errors.length} invalid record(s); invalid proxies were quarantined for repair.` : "";
         alert(`Imported ${r.profiles} profile(s) from ${r.files} file(s).${issues}`);
       }
@@ -3423,7 +3362,7 @@ function App() {
     if (!await confirm({
       title: t("Convert to desktop"),
       message: `Convert ${ids.length} selected mobile persona(s) to stable desktop personas?\n\n` +
-        "Account data, sessions, proxies, timezones and fingerprint seeds are preserved. Android keeps the Windows desktop family used by older AliasMode; iPhone/iPad keeps macOS. A website may request device verification on first launch.",
+        "Account data, sessions, proxies, timezones and fingerprint seeds are preserved. Android keeps the Windows desktop family used by older versions; iPhone/iPad keeps macOS. A website may request device verification on first launch.",
       confirmLabel: t("Convert"),
     })) return;
     setActionErr(null);
@@ -3878,26 +3817,12 @@ function App() {
           {isCloudMode && sharedProfiles.length > 0 && <button type="button" className={`navitem${view === "profiles" && sharedOnly ? " active" : ""}`} title={t("Shared with me")} onClick={() => { setGroup("all"); setSharedOnly(true); setDashboardHome(false); setView("profiles"); }}>
             <Icon name="user" /><span className="navlabel">{t("Shared with me")}</span><span className="cnt">{sharedProfiles.length}</span>
           </button>}
-          {!appMode?.legacyRemote && <>
-            <div className="navrow">
-              <button type="button" className={`navitem${view === "proxies" ? " active" : ""}`} data-tip={t("Proxies")} title={t("Proxies")} onClick={() => { setView("proxies"); if (storeSnapshot) { if (storeSells) enterStore("proxies-tab"); void cloudStore.reload(); } }}>
-                <Icon name="activity" /><span className="navlabel">{t("Proxies")}</span>
-                {proxyProblems > 0 && <span className="cnt problems" title={t("Proxies with a problem")}>{proxyProblems.toLocaleString()}</span>}
-              </button>
-              {storeSells ? (
-                <button type="button" className="navbuy" title={t("Buy proxies")} aria-label={t("Buy proxies")} onClick={() => openStore(0, "sidebar-cart")}><CartIcon /></button>
-              ) : (
-                <a
-                  className="navbuy"
-                  href={proxyOfferUrl("sidebar-cart", language)}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={t("Buy proxies at the AliasMode price")}
-                  aria-label={t("Buy proxies from NobleProxy at the AliasMode user price (opens externally)")}
-                ><CartIcon /></a>
-              )}
-            </div>
-          </>}
+          {!appMode?.legacyRemote && (
+            <button type="button" className={`navitem${view === "proxies" ? " active" : ""}`} data-tip={t("Proxies")} title={t("Proxies")} onClick={() => { setView("proxies"); if (storeSnapshot) { if (storeSells) enterStore("proxies-tab"); void cloudStore.reload(); } }}>
+              <Icon name="activity" /><span className="navlabel">{t("Proxies")}</span>
+              {proxyProblems > 0 && <span className="cnt problems" title={t("Proxies with a problem")}>{proxyProblems.toLocaleString()}</span>}
+            </button>
+          )}
           <button
             type="button"
             className={`navitem${view === "scripts" ? " active" : ""}`}
@@ -3917,9 +3842,6 @@ function App() {
             <Icon name="puzzle" /><span className="navlabel">{t("Extensions")}</span>
             {extensions.length > 0 && <span className="cnt">{extensions.length}</span>}
           </button>
-          {!appMode?.servicesHidden && <button type="button" className={`navitem${view === "services" ? " active" : ""}`} data-tip={t("Services")} title={t("Services")} onClick={() => setView("services")}>
-            <Icon name="services" /><span className="navlabel">{t("Services")}</span>
-          </button>}
         </nav>
 
         <div className="sidesection">
@@ -4019,10 +3941,6 @@ function App() {
         </div>
 
         <div className="sidefoot">
-          <button type="button" className={`navitem support-nav${supporter?.tier ? ` tier-${supporter.tier}` : ""}`} data-tip={t("Support AliasMode")} title={t("Support AliasMode")}
-            onClick={() => setSupportSource("sidebar")}>
-            <HeartIcon filled={!!supporter?.tier} /><span className="navlabel">{t("Support AliasMode")}</span>
-          </button>
           {!appMode?.legacyRemote && <button type="button" className={`navitem${view === "trash" ? " active" : ""}`} data-tip={t("Trash")} title={t("Trash")} onClick={() => setView("trash")}>
             <Icon name="trash" /><span className="navlabel">{t("Trash")}</span>
           </button>}
@@ -4164,14 +4082,13 @@ function App() {
               <b>{isCloudMode ? cloudAuth?.user?.email ?? "Cloud account" : "Local workspace"}</b>
               <span>{isCloudMode ? cloudAuth?.workspace?.role ?? "member" : "No account"}</span>
             </span>
-            {supporter?.tier && <SupporterBadge tier={supporter.tier} className="account-badge" />}
             <Icon name="chevronRight" className="sm" />
           </button>
         </div>
       </header>
 
       {(actionErr ?? connErr) && (
-        <div className="error">
+        <div className="error axd-action-error" role="alert">
           <Icon name="alert" />
           <span>{actionErr ?? connErr}</span>
           <button className="dismiss" aria-label={t("Dismiss error")} onClick={() => { setActionErr(null); setConnErr(null); }}>
@@ -4208,29 +4125,19 @@ function App() {
         <ProxiesPage profilesWithoutProxy={profilesWithoutProxy} key={`proxies:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`}
           active={view === "proxies"} groups={[...(isCloudMode ? [] : [""]), ...groups.slice(1)]} folders={folders} onChanged={load}
           onChecked={() => void loadProxyHealth()} refreshKey={proxyRefresh} request={proxyAsk}
-          replacementOffer={storeSnapshot && !storeSells ? (quantity) => <ProxyProviderOffer placement="proxies-check-failed" replacement quantity={quantity} />
-            : storeSnapshot?.catalog && cloudAuth?.workspace?.role === "owner" ? (quantity, onProxies, onLeave) => <ReplacementBuy catalog={storeSnapshot.catalog!}
+          replacementOffer={storeSnapshot?.catalog && cloudAuth?.workspace?.role === "owner" ? (quantity, onProxies, onLeave) => <ReplacementBuy catalog={storeSnapshot.catalog!}
             balanceCents={storeSnapshot.wallet.balanceCents} quantity={quantity} pending={storeSnapshot.proxies.pendingPurchases.reduce((total, purchase) => total + purchase.quantity, 0)}
             onProxies={onProxies} onReload={cloudStore.reload} onShop={(amount) => { onLeave(); openStore(amount, "proxies-check-failed"); }} /> : undefined}
           store={storeSnapshot ? (tools) => <StorePage state={storeSnapshot} sellsProxies={storeSells} role={cloudAuth?.workspace?.role} tools={tools} toolsKey={proxyAsk.key} problems={proxyProblems}
             selectedProfileIds={profiles.filter((profile) => selected.has(profile.id)).map((profile) => profile.id)}
             requestedQuantity={storeRequest.quantity} focusKey={storeRequest.key} active={view === "proxies"} src={storeEntry.src} entryKey={storeEntry.key}
-            onEnter={enterStore} onReload={cloudStore.reload} onProfilesChanged={load} onSupport={() => setSupportSource("wallet")} /> : undefined} />
+            onEnter={enterStore} onReload={cloudStore.reload} onProfilesChanged={load} /> : undefined} />
         <TrashPage key={`trash:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`}
           active={view === "trash"} onChanged={load} folderTree={folders} />
       </>}
-      <ServicesPage active={view === "services"} />
       <AgentHost key={`agent:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`} active={view === "agent"}
         cloudMode={isCloudMode} owner={cloudAuth?.workspace?.role === "owner"} wallet={storeSnapshot?.wallet ?? null} draft={agentDraft}
         onReloadWallet={cloudStore.reload} onUseCloud={() => requestModeSwitch("cloud")} onOpenPage={() => setView("agent")} />
-      {supportSource && <SupportPanel source={supportSource} mode={isCloudMode && workspaceReady ? "cloud" : "local"} owner={cloudAuth?.workspace?.role === "owner"} state={support.state}
-        balanceCents={storeSnapshot?.wallet.balanceCents ?? null} onClose={() => setSupportSource(null)}
-        onReload={async () => { await Promise.all([support.reload(), cloudStore.reload()]); }}
-        onUseCloud={() => { setSupportSource(null); requestModeSwitch("cloud"); }} />}
-      {telegramPrompt.visible && <TelegramPrompt href={PROJECT_LINKS[1].href} markPath={PROJECT_LINKS[1].path} onJoin={telegramPrompt.join} onDismiss={telegramPrompt.dismiss} />}
-      {/* Never on the Agent page, where the credit notice lives. */}
-      {supportPrompt.visible && !supportSource && view !== "agent" && !telegramPrompt.visible && <SupportPromptCard bonusCents={supportBonusCents(tiersOf(support.state), DEFAULT_SUPPORT_CENTS)}
-        onSupport={() => { supportPrompt.hide(); setSupportSource("prompt-card"); }} onSnooze={supportPrompt.snooze} />}
       {view === "mobile" ? (
       <div className="workspace">
         <MobileProfilesPage
@@ -4341,13 +4248,6 @@ function App() {
             <Icon name="plus" className="sm" />{t("Create Profile")}
           </button>
         </div>
-        {showImportOffer && profilesWithoutProxy > 0 && (
-          <div className="import-offer">
-            <ProxyProviderOffer placement="import-no-proxy" missing={profilesWithoutProxy} />
-            <button type="button" className="iconbtn" aria-label={t("Dismiss")} onClick={() => setShowImportOffer(false)}><Icon name="close" className="sm" /></button>
-          </div>
-        )}
-
         {/* Bulk actions only exist once there is a selection to act on — an
             always-present strip of disabled buttons read as clutter. */}
         {selected.size > 0 && (
@@ -5009,11 +4909,6 @@ function App() {
                   ))}
                 </select>
               </label>
-              {appMode && <label className="extchk">
-                <input type="checkbox" checked={!appMode.servicesHidden} onChange={(event) => void showServices(event.target.checked)} />
-                <span>{t("Show Services in the sidebar")}</span>
-              </label>}
-              {servicesSettingErr && <p className="modal-err" role="alert">{t(servicesSettingErr)}</p>}
             </div>
           </section>
 <section className="settings-card">
@@ -5024,7 +4919,7 @@ function App() {
               <div className="settings-row"><span>{t("This computer")}</span><strong>{appMode?.hostOs === "macos" ? "macOS" : appMode?.hostOs === "linux" ? "Linux" : appMode?.hostOs === "windows" ? "Windows" : "—"}</strong></div>
               <div className="settings-row"><span>{t("Chromium profiles")}</span><strong>{profiles.filter((profile) => profile.engine !== "firefox").length}</strong></div>
               <div className="settings-row"><span>{t("Firefox profiles")}</span><strong>{profiles.filter((profile) => profile.engine === "firefox").length}</strong></div>
-              <div className="settings-row"><span>{t("Chromium runtime")}</span><strong>{appMode?.chromiumRuntime === "aliasmode" || appMode?.defaultChromiumRuntime === "aliasmode" ? t("AliasMode Chromium available") : t("CloakBrowser Chromium")}</strong></div>
+              <div className="settings-row"><span>{t("Chromium runtime")}</span><strong>{appMode?.chromiumRuntime === "aliasmode" || appMode?.defaultChromiumRuntime === "aliasmode" ? t("AXD Chromium available") : t("CloakBrowser Chromium")}</strong></div>
               <div className="settings-row"><span>{t("Engine downloads in progress")}</span><strong>{runtimeDownloads.length}</strong></div>
             </div>
           </section>
@@ -5090,16 +4985,6 @@ function App() {
               </button>
             )}
             {authErr && <p className="modal-err" role="alert">{authErr}</p>}
-            </div>
-          </section>
-
-          <section className="settings-card support-settings">
-            <header><HeartIcon filled className="sm" /><h2>{t("Support AliasMode")}</h2>{supporter?.tier && <SupporterBadge tier={supporter.tier} />}</header>
-            <div className="card-body">
-              <p>{t("AliasMode is free and open source. Supporters pay for servers and engine builds.")}</p>
-              <button className="btn" type="button" onClick={() => setSupportSource("settings")}>
-                <HeartIcon className="sm" />{supporter?.tier ? t("Support again or edit your profile") : t("Support AliasMode")}
-              </button>
             </div>
           </section>
 
@@ -5174,7 +5059,7 @@ function App() {
                       <ol>
                         <li>{t("Add a custom MCP connector or app.")}</li>
                         <li>{t("Paste the MCP server URL and select Connect.")}</li>
-                        <li>{t("Sign into AliasMode and select Allow.")}</li>
+                        <li>{t("Sign into AXD Browser and select Allow.")}</li>
                       </ol>
                       <details>
                         <summary>{t("Claude Code and other clients")}</summary>
@@ -5304,20 +5189,14 @@ function App() {
           <section className="settings-card">
             <header><Icon name="cloud" className="sm" /><h2>{t("Upstream project")}</h2></header>
             <div className="card-body">
-              <p>{t("AXD Browser is built on the open-source AliasMode project (Apache-2.0). AliasMode Cloud, its support channels and its community belong to the upstream team until AXD cloud services launch — there is no AXD ticket system yet.")}</p>
-              <div className="axd-help-actions">
-                <a className="btn" href="https://aliasmode.com/support/" target="_blank" rel="noreferrer">{t("AliasMode support (upstream)")}</a>
-                {PROJECT_LINKS.map((link) => (
-                  <a key={link.label} className="btn" href={link.href} target="_blank" rel="noreferrer" aria-label={t("AliasMode on {name}", { name: link.label })}>{link.label}</a>
-                ))}
-              </div>
+              <p>{t("AXD Browser is built on the open-source AliasMode project, licensed under Apache-2.0. AliasMode Cloud belongs to the upstream team until AXD cloud services launch — there is no AXD ticket system yet.")}</p>
             </div>
           </section>
         </div>
       </div>
       ) : null}
       {/* Every page has a bottom bar: the Agent button gets a fixed slot there and never covers a page control. */}
-      {(view === "proxies" || view === "scripts" || view === "extensions" || view === "services" || view === "trash" || view === "settings" || view === "help") && (
+      {(view === "proxies" || view === "scripts" || view === "extensions" || view === "trash" || view === "settings" || view === "help") && (
         <footer className="statusbar">
           <span className="stat"><b>{profiles.length}</b> {t("profiles")}</span>
           <span className="stat"><StatusDot running={runningCount > 0} /><b>{runningCount}</b> {t("running")}</span>
@@ -5458,7 +5337,7 @@ function App() {
         /* Form dialog: a stray backdrop click must not discard typed input —
            close via Cancel, the X, or Escape (the backdrop has no onClick). */
         <div className="modal-backdrop">
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="create-profile-title" onClick={(e) => e.stopPropagation()}>
+          <div className="modal axd-wizard-modal" role="dialog" aria-modal="true" aria-labelledby="create-profile-title" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head" id="create-profile-title">
               <Icon name="plus" />{t("New profile")}
               <button type="button" className="modal-close" aria-label={t("Close")} onClick={closeCreate}><Icon name="close" className="sm" /></button>
@@ -5528,8 +5407,8 @@ function App() {
                   <select value={form.chromiumRuntime} onChange={(e) => setF("chromiumRuntime", e.target.value as "" | "aliasmode")}>
                     {/* CloakBrowser publishes no Mac build after 145. */}
                     {appMode?.defaultChromiumRuntime
-                      ? <><option value="aliasmode">{t("AliasMode Chromium 159 (default)")}</option><option value="">{appMode.hostOs === "macos" ? t("CloakBrowser 145") : t("CloakBrowser 146")}</option></>
-                      : <><option value="">{appMode?.hostOs === "macos" ? t("CloakBrowser 145 (default)") : t("CloakBrowser 146 (default)")}</option><option value="aliasmode">{t("AliasMode Chromium 159")}</option></>}
+                      ? <><option value="aliasmode">{t("AXD Chromium 159 (default)")}</option><option value="">{appMode.hostOs === "macos" ? t("CloakBrowser 145") : t("CloakBrowser 146")}</option></>
+                      : <><option value="">{appMode?.hostOs === "macos" ? t("CloakBrowser 145 (default)") : t("CloakBrowser 146 (default)")}</option><option value="aliasmode">{t("AXD Chromium 159")}</option></>}
                   </select>
                   <small>{!form.chromiumRuntime
                     ? t(CLOAKBROWSER_NOTE)
@@ -5668,7 +5547,7 @@ function App() {
         /* Form dialog: a stray backdrop click must not discard typed input —
            close via Cancel, the X, or Escape (the backdrop has no onClick). */
         <div className="modal-backdrop">
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" onClick={(e) => e.stopPropagation()}>
+          <div className="modal axd-wizard-modal" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head" id="edit-profile-title">
               <Icon name="edit" />{t("Edit profile")}<span className="mono muted">{editId}</span>
               <button type="button" className="modal-close" aria-label="Close" onClick={closeEdit}><Icon name="close" className="sm" /></button>
@@ -5692,7 +5571,7 @@ function App() {
                     <div className="persona-warning">
                       <strong><Icon name="warning" className="sm" />{t("Imported mobile persona cannot open safely")}</strong>
                       <span>
-                        Older AliasMode opened it as a desktop browser anyway: Android became Windows; iPhone/iPad became macOS. That looked usable, but it was not coherent mobile emulation.
+                        Older versions opened it as a desktop browser anyway: Android became Windows; iPhone/iPad became macOS. That looked usable, but it was not coherent mobile emulation.
                       </span>
                       <span>
                         Convert it once to {editMobile.platform === "macos" ? "macOS" : "Windows"} desktop. Cookies, login/session, proxy, timezone, credentials and fingerprint seed stay intact
@@ -5735,16 +5614,6 @@ function App() {
                       <PlatformPicker value={editForm.platform ?? ""} onChange={(v) => setEF("platform", v)} />
                     </label>
                   </div>
-                  {!outreachOfferDismissed && ["x.com", "linkedin.com", "telegram.org"].includes(editForm.platform ?? "") && (
-                    <div className="outreach-offer hint">
-                      <span>{t("Need outreach campaigns?")}</span>
-                      <a href="https://xreacher.com/?utm_source=aliasmode&utm_medium=app&utm_campaign=outreach&utm_content=profile-editor" target="_blank" rel="noreferrer">{t("Run outreach with Xreacher ↗")}</a>
-                      <button type="button" className="btn xs ghost" aria-label={t("Dismiss Xreacher offer")} onClick={() => {
-                        setOutreachOfferDismissed(true);
-                        writeSetting("aliasmode.offers.xreacherDismissed", "1");
-                      }}><Icon name="close" className="sm" /></button>
-                    </div>
-                  )}
                   </>)}
                   {editStep === 1 && (
                   <label className="fld">
@@ -6042,7 +5911,7 @@ function App() {
                 {t("Anything chosen above overrides that field on every imported record, including provider exports that already carry a group.")}
               </p>
               <p className="formnote">
-                {t("An AliasMode export also carries")} <code>seed</code>{t("(seed)")}、<code>timezone</code>{t("(timezone)")}{t(" and ")}{" "}
+                {t("An AXD Browser export also carries")} <code>seed</code>{t("(seed)")}、<code>timezone</code>{t("(timezone)")}{t(" and ")}{" "}
                 <code>platform_os</code>{t("(operating system)")}{t(", which recreate the exact browser fingerprint. Its")}{" "}
                 <code>fp_*</code> {t("columns are a")} <b>{t("record")}</b>{" "}
                 {t("of the fingerprint that was measured, not settings — they are checked after the browser opens, never applied to it.")}

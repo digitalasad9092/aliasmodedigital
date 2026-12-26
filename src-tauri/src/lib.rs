@@ -27,17 +27,12 @@ use tauri_plugin_shell::ShellExt;
 
 const IMPORT_RESTRICTION: &str = "Windows DPAPI protects persisted browser secrets, so this import works only for the same Windows machine and account. Persisted persona fields are preserved, but runtime or browser differences can change the account-visible fingerprint.";
 
-const ALLOWED_EXTERNAL_URLS: [&str; 10] = [
-    "https://aliasmode.com/support/",
-    "https://aliasmode.com/supporters/",
+// Only the cloud account legal pages remain; AXD Browser promotes no
+// upstream support/community channels and no third-party offers.
+const ALLOWED_EXTERNAL_URLS: [&str; 3] = [
     "https://aliasmode.com/terms/",
     "https://aliasmode.com/privacy/",
     "https://aliasmode.com/acceptable-use/",
-    "https://nobleproxy.com/t/aliasmode",
-    "https://t.me/aliasmode",
-    "https://github.com/aliasmode/aliasmode",
-    "https://xreacher.com/",
-    "https://xreacher.com/?utm_source=aliasmode&utm_medium=app&utm_campaign=outreach&utm_content=profile-editor",
 ];
 
 const WINDOWS_ACCEPTANCE_BROWSER_ARGS: &str =
@@ -55,24 +50,11 @@ fn windows_acceptance_browser_args(enabled: bool, debug_port: Option<&str>) -> O
 
 fn allowed_external_url(url: &str) -> bool {
     ALLOWED_EXTERNAL_URLS.contains(&url)
-        || proxy_offer_url(url)
         || stripe_checkout_url(url)
         || nobleproxy_handoff_url(url)
-        || services_go_url(url)
 }
 
 /// A Visit button on the Services page opens aliasmode.com/go/<slug>, which counts the click and redirects.
-/// Only lowercase letters, digits and hyphens in the slug, with no query and no fragment.
-fn services_go_url(url: &str) -> bool {
-    let Some(slug) = url.strip_prefix("https://aliasmode.com/go/") else {
-        return false;
-    };
-    (1..=64).contains(&slug.len())
-        && !slug.starts_with('-')
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
 
 /// "Manage on NobleProxy" opens the short-lived sign-in link that AliasMode Cloud got from NobleProxy.
 /// Only this exact form: one `h` token of URL-safe characters, no other parameter and no fragment.
@@ -98,21 +80,6 @@ fn stripe_checkout_url(url: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"/_-.#%=+~".contains(&byte))
 }
 
-/// The proxy offer link can name the button that was clicked, a quantity and the app language.
-fn proxy_offer_url(url: &str) -> bool {
-    let Some(query) = url.strip_prefix("https://nobleproxy.com/t/aliasmode?") else {
-        return false;
-    };
-    query.split('&').all(|pair| {
-        pair.split_once('=').is_some_and(|(key, value)| {
-            matches!(key, "src" | "qty" | "lang")
-                && (1..=32).contains(&value.len())
-                && value
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
-    })
-}
 
 #[allow(deprecated)]
 fn open_external_url(app: &tauri::AppHandle, url: &str) {
@@ -373,30 +340,22 @@ mod tests {
     #[test]
     fn allows_only_explicit_external_pages() {
         for url in [
-            "https://aliasmode.com/support/",
-            "https://aliasmode.com/supporters/",
             "https://aliasmode.com/terms/",
             "https://aliasmode.com/privacy/",
             "https://aliasmode.com/acceptable-use/",
-            "https://nobleproxy.com/t/aliasmode",
-            "https://t.me/aliasmode",
-            "https://github.com/aliasmode/aliasmode",
-            "https://xreacher.com/",
-            "https://xreacher.com/?utm_source=aliasmode&utm_medium=app&utm_campaign=outreach&utm_content=profile-editor",
-            "https://nobleproxy.com/t/aliasmode?src=sidebar-cart",
-            "https://nobleproxy.com/t/aliasmode?src=proxies-no-proxy&qty=12",
-            "https://nobleproxy.com/t/aliasmode?src=profile-dialog&lang=zh-CN",
-            "https://nobleproxy.com/t/aliasmode?src=import-no-proxy&qty=3&lang=ru-RU",
             "https://checkout.stripe.com/c/pay/cs_test_a1B2c3D4e5#fidkdWxOYHwnPyd1blpxYHZxWjA0SmZ%2FPWBWfQ%3D%3D",
             "https://checkout.stripe.com/g/pay/cs_live_a1jR9tbRvftQTDnmkkEdu4o1ARCgIj9J3DTTo8l00zJaV7fDtKOBAig94s#fidkIqPtHjp%2FJquzcfcZx1PosH%2Bk1gj53e5bB%2FYEU9Qeax5zomqD%2BbPa6YlsAE%2BmL8aLtkhyX%3DK4spAcpw7fMm%2Bbs9vYnQYSD%2FwifHdJs%2BCcwEWQ5Ke%2Bl41LGRZa0Bt1%3DgVgfpLfu%2FzO89tc6XiCHUD%3DS5R5GSWN12T3%2B3Aqr9O%2FIhWPKNwrb%3DiJ2AdzHwM%2FZMNWNVJgF%3Da3J29nmKI%2BWnnH9Xl4iUX5%2BS5tRschFC3YGY%2F6XLgHVx7O5pQeG%2FCB%3D%3D",
             "https://nobleproxy.com/continue/aliasmode?h=Ab3_x-Yz09Ab3_x-Yz09",
             "https://nobleproxy.com/continue/aliasmode?h=hJ8kQ2mN5pR7sT9vW1xY3zA6bC8dE0fG",
-            "https://aliasmode.com/go/nobleproxy",
-            "https://aliasmode.com/go/sms-activate-2",
         ] {
             assert!(allowed_external_url(url));
         }
         for url in [
+            "https://aliasmode.com/support/",
+            "https://t.me/aliasmode",
+            "https://nobleproxy.com/t/aliasmode?src=sidebar-cart",
+            "https://aliasmode.com/go/nobleproxy",
+            "https://xreacher.com/",
             "http://aliasmode.com/terms/",
             "https://cloud.aliasmode.com/terms/",
             "https://aliasmode.com/terms/extra",
@@ -513,40 +472,10 @@ mod tests {
     }
 }
 
-/// AXD Browser uses a new app identifier (com.asadxdigital.axdbrowser), so its
-/// app-data folder differs from the AliasMode-era folder (com.aliasmode.desktop).
-/// On first start, when the AXD folder has no profile data yet and the legacy
-/// folder exists, copy the legacy data across (the legacy folder is left
-/// untouched, so the old app keeps working). Existing AXD data is never
-/// overwritten.
-fn migrate_legacy_data_dir(data_dir: &Path) -> io::Result<()> {
-    let has_data = data_dir.join("config.json").is_file()
-        || fs::read_dir(data_dir.join("profiles"))
-            .map(|mut entries| entries.next().is_some())
-            .unwrap_or(false);
-    if has_data {
-        return Ok(());
-    }
-    let Some(parent) = data_dir.parent() else { return Ok(()) };
-    let legacy = parent.join("com.aliasmode.desktop");
-    if !legacy.is_dir() || legacy == data_dir {
-        return Ok(());
-    }
-    fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
-        fs::create_dir_all(to)?;
-        for entry in fs::read_dir(from)? {
-            let entry = entry?;
-            let target = to.join(entry.file_name());
-            if entry.file_type()?.is_dir() {
-                copy_tree(&entry.path(), &target)?;
-            } else if !target.exists() {
-                fs::copy(entry.path(), &target)?;
-            }
-        }
-        Ok(())
-    }
-    copy_tree(&legacy, data_dir)
-}
+/// AXD Browser uses its own app identifier (com.asadxdigital.axdbrowser)
+/// and its own app-data folder. It starts fresh: it never reads or copies
+/// the legacy AliasMode data folder (com.aliasmode.desktop) automatically.
+/// Profiles move only through the explicit import features.
 
 pub fn run() {
     // WebKitGTK's DMA-BUF renderer shows an empty window with several graphics drivers
@@ -588,10 +517,9 @@ pub fn run() {
             tray::set_close_to_tray,
         ])
         .setup(move |app| {
+            // Fresh AXD data folder only; no legacy AliasMode data is read
+            // or copied automatically (see note above run()).
             let data_dir = app.path().app_data_dir()?;
-            if let Err(error) = migrate_legacy_data_dir(&data_dir) {
-                eprintln!("AXD Browser could not migrate legacy AliasMode data: {error}");
-            }
             match import_request {
                 Err(error) => {
                     present_import_result(

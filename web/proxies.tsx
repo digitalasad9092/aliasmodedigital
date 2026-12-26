@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "./i18n.tsx";
 import { folderScope, folderTree, type FolderInfo } from "../folders.ts";
-import { ProxyProviderOffer } from "./proxy-offer.tsx";
 import { readPref, writePref } from "./shell-prefs.ts";
 import type {
   ProxyCheckView,
@@ -790,10 +789,8 @@ export function ProxiesPage({ groups, folders = [], onChanged, active, profilesW
                 onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void loadFile(file); }} /></label>
             </div>
           </>}
-          {/* The missing proxies can be bought here: in the app with Cloud, on the provider's page without it. */}
-          {listMethod && (fromSaved ? spare < needed : pasted < needed) && (replacementOffer
-            ? replacementOffer(needed - (fromSaved ? spare : pasted), (lines) => { setSource("paste"); setInput((text) => [text.trim(), ...lines].filter(Boolean).join("\n")); }, closeReplace)
-            : !store && <ProxyProviderOffer placement="proxies-check-failed" replacement quantity={needed - (fromSaved ? spare : pasted)} />)}
+          {listMethod && (fromSaved ? spare < needed : pasted < needed) && replacementOffer &&
+            replacementOffer(needed - (fromSaved ? spare : pasted), (lines) => { setSource("paste"); setInput((text) => [text.trim(), ...lines].filter(Boolean).join("\n")); }, closeReplace)}
         </> : <>
           <div className="tools-stats">
             <div><strong>{ready.toLocaleString()}</strong><span>{t("Ready to apply")}</span></div>
@@ -828,13 +825,7 @@ export function ProxiesPage({ groups, folders = [], onChanged, active, profilesW
   </div>;
 
   return <div className="workspace proxy-page" hidden={!active}>
-    {store ? store(tools) : <>
-      {/* Local mode: one NobleProxy card, worded for what the page shows right now. */}
-      {profilesWithoutProxy > 0
-        ? <ProxyProviderOffer placement="proxies-no-proxy" missing={profilesWithoutProxy} />
-        : <ProxyProviderOffer placement={hasFailedChecks ? "proxies-check-failed" : "proxies-check"} replacement={hasFailedChecks} />}
-      {tools}
-    </>}
+    {store ? store(tools) : tools}
     {dialog}
     {addDialog}
   </div>;

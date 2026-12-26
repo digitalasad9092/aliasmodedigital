@@ -12,6 +12,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { extractZipTo } from "../unzip.ts";
 import { ALIASMODE_VERSION } from "../version.ts";
+import { writeAxdIcons } from "./axd-icons.ts";
 
 export const NODE_WINDOWS_X64_VERSION = "22.23.2";
 export const NODE_WINDOWS_X64_SHA256 = "1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97";
@@ -244,6 +245,7 @@ export async function prepareWindowsBundle(
     throw new Error("desktop bundle preparation requires Windows x64");
   }
 
+  writeAxdIcons(cwd);
   const tauri = join(cwd, "src-tauri");
   const generated = join(tauri, "generated");
   const binaries = join(tauri, "binaries");
@@ -300,7 +302,7 @@ export async function prepareWindowsBundle(
 if (import.meta.main) {
   try {
     const metadata = await prepareWindowsBundle();
-    console.log(`prepared AliasMode Windows bundle with Firefox SHA-256 ${metadata.firefox.sha256}`);
+    console.log(`prepared AXD Browser Windows bundle with Firefox SHA-256 ${metadata.firefox.sha256}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

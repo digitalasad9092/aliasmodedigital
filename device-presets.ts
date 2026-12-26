@@ -232,7 +232,12 @@ export function applyDevicePreset<T extends PresetProfileFields>(
   profile.ua = preset.userAgent;
   if (preset.category === "desktop") {
     profile.platformOs = preset.os;
-  } else if (!profile.platformOs || !["windows", "macos", "linux"].includes(profile.platformOs)) {
+  } else {
+    // Mobile/tablet emulation runs on the desktop engine of THIS computer.
+    // Pin the engine persona to the host OS: a leftover macOS persona (from
+    // a fingerprint preset or an iPhone/iPad choice) makes the Chromium
+    // runtime refuse to launch on Windows, which is exactly how a new
+    // mobile profile failed to open in the first Windows test build.
     profile.platformOs = hostOs;
   }
   return profile;

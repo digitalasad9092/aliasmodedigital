@@ -342,11 +342,18 @@ export function convertMobilePersonaToDesktop(profile: Profile): MobilePersonaCo
  * not change with that cosmetic flag.
  */
 export function deriveFingerprintFlags(profile: Profile, hostCores = availableParallelism(), softwareHost = false): string[] {
-  const flags = [
-    `--fingerprint=${profile.fingerprintSeed}`,
-    `--fingerprint-screen-width=${profile.screenWidth}`,
-    `--fingerprint-screen-height=${profile.screenHeight}`,
-  ];
+  const flags = [`--fingerprint=${profile.fingerprintSeed}`];
+  // Mobile/tablet emulation profiles store a phone-sized screen. The
+  // desktop engine must not receive it as its fingerprint screen (its
+  // persona stays desktop; the CDP device-metrics override supplies the
+  // emulated screen/viewport at launch), so the flags are omitted and the
+  // engine derives a desktop screen from the seed.
+  if (!hasMobilePreset(profile)) {
+    flags.push(
+      `--fingerprint-screen-width=${profile.screenWidth}`,
+      `--fingerprint-screen-height=${profile.screenHeight}`,
+    );
+  }
   // An explicit stored platform beats inferring one from the UA. This matters
   // because create.ts stores a BLANK ua on purpose (CloakBrowser derives a
   // coherent one from the seed), which previously meant no platform flag at

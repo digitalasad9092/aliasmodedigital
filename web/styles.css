@@ -2392,3 +2392,38 @@ table tbody tr:hover { background: var(--surface-hover); }
   .axd-path { max-width: 100%; text-align: left; }
   .settings-row { flex-wrap: wrap; gap: 6px; }
 }
+
+/* AXD test-build fixes: wizard polish + sticky launch error -------------- */
+.axd-action-error {
+  position: sticky; top: 0; z-index: 40;
+  box-shadow: var(--sh-sm);
+}
+.axd-wizard-modal { max-width: 700px; }
+.axd-wizard-modal .modal-body { gap: 16px; padding: 20px 24px; }
+.axd-wizard-modal .modal-head, .axd-wizard-modal .modal-foot { padding-left: 24px; padding-right: 24px; }
+.axd-wizard-modal .fld-row { flex-wrap: wrap; gap: 12px; }
+.axd-wizard-modal .fld { flex: 1 1 180px; }
+.axd-wizard-modal .fld.grow { flex: 2 1 220px; }
+.axd-wizard-modal .fld.no { flex: 0 1 120px; }
+.axd-wizard-modal .fld input, .axd-wizard-modal .fld select, .axd-wizard-modal .fld textarea {
+  width: 100%; min-width: 0; box-sizing: border-box;
+}
+.axd-wizard-modal .hint, .axd-wizard-modal small { line-height: 1.5; overflow-wrap: anywhere; }
+.axd-wizard-modal .axd-wizard-steps { flex-wrap: wrap; }
+.axd-wizard-modal .axd-wizard-steps li { flex: 1 1 130px; }
+.axd-wizard-modal .axd-wizard-steps button { min-height: 38px; }
+.axd-wizard-modal .segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+.axd-wizard-modal .segmented button { flex: 1 1 150px; min-height: 40px; }
+.axd-wizard-modal .extchk { display: flex; align-items: flex-start; gap: 8px; line-height: 1.45; }
+.axd-wizard-modal .extchk input { flex: 0 0 auto; margin-top: 2px; }
+.axd-wizard-review dd { min-width: 0; }
+@media (max-width: 720px) {
+  .modal-backdrop { padding: 10px; }
+  .axd-wizard-modal { max-width: 100%; max-height: calc(100vh - 20px); }
+  .axd-wizard-modal .modal-body { padding: 16px; }
+  .axd-wizard-modal .modal-head, .axd-wizard-modal .modal-foot { padding-left: 16px; padding-right: 16px; flex-wrap: wrap; }
+  .axd-wizard-modal .axd-wizard-steps li { flex: 1 1 42%; }
+  .axd-wizard-modal .fld, .axd-wizard-modal .fld.grow, .axd-wizard-modal .fld.no { flex: 1 1 100%; }
+  .axd-wizard-review dl > div { flex-direction: column; gap: 2px; }
+  .axd-wizard-review dd { text-align: left; }
+}

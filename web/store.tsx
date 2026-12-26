@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useTranslation } from "./i18n.tsx";
 import { ProxyToolsError, proxyRequest, readProxyProgress, requestProxyPreview } from "./proxies.tsx";
 import { qrMatrix, qrSvgPath } from "./qr.ts";
-import { ProxyProviderOffer, type ProxySrc } from "./proxy-offer.tsx";
+import type { ProxySrc } from "./proxy-offer.tsx";
 import { trackStoreEvent } from "./store-events.ts";
 import type {
   CloudProxyOrder,
@@ -1256,7 +1256,7 @@ export function StorePage({ state, sellsProxies = true, role, selectedProfileIds
     {funds && <WalletPanel wallet={state.wallet} owner={owner} onClose={() => setFunds(false)} onReload={onReload} onSupport={onSupport} />}
     <div role="tabpanel" id="store-panel-buy" aria-labelledby="store-tab-buy" className="store-panel" hidden={tab !== "buy"}>
       {!sellsProxies
-        ? <ProxyProviderOffer placement="proxies-tab" />
+        ? <section className="tools-panel store-empty-card"><p>{t("Proxy buying is not available in this workspace. Add your own proxies in the Check and replace tab.")}</p></section>
         : owner
         ? state.catalog
           ? <ProxyShop catalog={state.catalog} orders={state.proxies.orders} balanceCents={state.wallet.balanceCents} initialQuantity={requestedQuantity} focusKey={focusKey} src={src}
