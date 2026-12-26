@@ -139,3 +139,34 @@ test("device choices map to internal presets without exposing models", async () 
   const tablet = userAgentMetadata(devicePresetById("android-tablet-pixel")!) as any;
   expect(tablet).toMatchObject({ platform: "Android", model: "Pixel Tablet", mobile: false });
 });
+
+test("emulation commands carry timezone/locale and adapted width consistently", () => {
+  const pixel = devicePresetById("android-pixel-8")!;
+  const commands = emulationCommands(pixel, {
+    acceptLanguage: "ur-PK",
+    timezone: "Asia/Karachi",
+    locale: "ur-PK",
+    widthOverride: 484,
+  });
+  expect(commands.map((c) => c.method)).toEqual([
+    "Emulation.setDeviceMetricsOverride",
+    "Emulation.setTouchEmulationEnabled",
+    "Emulation.setUserAgentOverride",
+    "Emulation.setTimezoneOverride",
+    "Emulation.setLocaleOverride",
+  ]);
+  // Adapted width fills the clamped window; screen follows so
+  // innerWidth <= screen.width, height/DPR stay the preset's.
+  expect(commands[0]!.params).toMatchObject({
+    width: 484, screenWidth: 484, height: 915, screenHeight: 915,
+    deviceScaleFactor: 2.625, mobile: true,
+    screenOrientation: { type: "portraitPrimary", angle: 0 },
+  });
+  expect(commands[3]!.params).toEqual({ timezoneId: "Asia/Karachi" });
+  expect(commands[4]!.params).toEqual({ locale: "ur-PK" });
+  // Invalid values are dropped, never sent to CDP.
+  const bad = emulationCommands(pixel, { timezone: "Not/AZone", locale: "!!" });
+  expect(bad.some((c) => c.method.includes("Timezone") || c.method.includes("Locale"))).toBe(false);
+  // A narrower override never shrinks the preset viewport.
+  expect(emulationCommands(pixel, { widthOverride: 300 })[0]!.params).toMatchObject({ width: 412 });
+});

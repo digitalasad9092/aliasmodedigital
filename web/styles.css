@@ -2309,14 +2309,8 @@ td.col-browser, td.col-device, td.col-status { overflow: hidden; text-overflow: 
 /* Phase 4 — device presets / mobile emulation */
 .device-preset-picker { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .device-preset-picker select { width: 100%; min-width: 0; box-sizing: border-box; }
-.device-preset-picker .emulation-note { overflow-wrap: break-word; }
-.emulation-note {
-  border: 1px solid var(--accent-line, #bcd6fb); background: var(--accent-soft, rgba(11, 99, 229, .07));
-  border-radius: var(--r-md); padding: 10px 12px; line-height: 1.45;
-}
 .axd-page { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 28px; min-height: 0; overflow-y: auto; box-sizing: border-box; }
 .axd-page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-.axd-page-notice { flex: 1 1 320px; min-width: 0; margin: 0; overflow-wrap: break-word; }
 .axd-page-action { flex: 0 0 auto; white-space: nowrap; }
 .axd-empty-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .axd-table-wrap { overflow-x: auto; border-radius: var(--r-xl); }
@@ -2334,6 +2328,10 @@ td.col-browser, td.col-device, td.col-status { overflow: hidden; text-overflow: 
 .axd-table th, .axd-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); }
 .axd-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; background: var(--surface-hover); }
 .axd-row-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; white-space: nowrap; }
+.axd-table .axd-check-col { width: 36px; padding-right: 0; text-align: center; }
+.axd-table .axd-check-col input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+.axd-table tbody tr.selected td { background: var(--accent-soft); }
+.axd-table tbody tr.selected td:first-child { box-shadow: inset 2px 0 0 0 var(--accent); }
 .axd-preset-group h3 { margin: 8px 0 10px; font-size: var(--t-md); }
 .axd-preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .axd-preset-card {

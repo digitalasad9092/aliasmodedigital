@@ -1,10 +1,12 @@
 import { test, expect } from "bun:test";
-import { mobileWindowBounds, watchMobileEmulation } from "./mobile-emulation.ts";
+import { adaptedViewportWidth, mobileWindowBounds, watchMobileEmulation } from "./mobile-emulation.ts";
 import { devicePresetById } from "./device-presets.ts";
 
 /** Minimal fake CDP socket: records sends, replies from a scripted target list. */
 class FakeSocket {
   static instances: FakeSocket[] = [];
+  /** Width Browser.getWindowBounds reports after a resize (engine clamp). */
+  static actualWindowWidth = 409;
   sent: Array<{ id: number; method: string; params: any; sessionId?: string }> = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
@@ -27,6 +29,7 @@ class FakeSocket {
     else if (msg.method === "Target.attachToTarget") reply({ sessionId: `session-${msg.params.targetId}` });
     else if (msg.method === "Runtime.evaluate") reply({ result: { value: JSON.stringify({ innerWidth: 500, outerWidth: 516, innerHeight: 900, outerHeight: 990, availHeight: 1040 }) } });
     else if (msg.method === "Browser.getWindowForTarget") reply({ windowId: 7 });
+    else if (msg.method === "Browser.getWindowBounds") reply({ bounds: { width: FakeSocket.actualWindowWidth, height: 942 } });
     else reply({});
   }
 
@@ -43,6 +46,7 @@ test("applies emulation commands to existing tabs and to new tabs as they appear
   const preset = devicePresetById("iphone-15-pro")!;
   const watcher = watchMobileEmulation("ws://127.0.0.1:1/devtools", preset, {
     intervalMs: 5,
+    fitVerifyDelayMs: 1,
     WebSocket: FakeSocket as any,
   });
   await sleep(30);
@@ -72,6 +76,7 @@ test("desktop presets produce no emulation commands", async () => {
   FakeSocket.instances = [];
   const watcher = watchMobileEmulation("ws://127.0.0.1:1/devtools", devicePresetById("windows-desktop")!, {
     intervalMs: 5,
+    fitVerifyDelayMs: 1,
     WebSocket: FakeSocket as any,
   });
   await sleep(20);
@@ -95,6 +100,7 @@ test("watcher resizes the browser window once to fit the emulated viewport", asy
   FakeSocket.instances = [];
   const watcher = watchMobileEmulation("ws://127.0.0.1:1/devtools", devicePresetById("iphone-15-pro")!, {
     intervalMs: 5,
+    fitVerifyDelayMs: 1,
     WebSocket: FakeSocket as any,
   });
   await sleep(40);
@@ -104,4 +110,36 @@ test("watcher resizes the browser window once to fit the emulated viewport", asy
   // 393 viewport + 16 frame; height 852 + 90 chrome, under availHeight.
   expect(bounds[0]!.params).toMatchObject({ windowId: 7, bounds: { width: 409, height: 942, windowState: "normal" } });
   watcher.stop();
+});
+
+test("adapted width only for an engine minimum clamp, never a huge window", () => {
+  const pixel = devicePresetById("android-pixel-8")!; // 412 viewport
+  expect(adaptedViewportWidth(pixel, 428, 16)).toBeUndefined(); // fits exactly
+  expect(adaptedViewportWidth(pixel, 500, 16)).toBe(484); // ~500px engine minimum
+  expect(adaptedViewportWidth(pixel, 1200, 16)).toBeUndefined(); // dragged/maximized: leave preset
+});
+
+test("watcher adapts the emulated width when the window cannot shrink to the viewport", async () => {
+  FakeSocket.instances = [];
+  FakeSocket.actualWindowWidth = 500; // Chromium minimum window width on Windows
+  const watcher = watchMobileEmulation("ws://127.0.0.1:1/devtools", devicePresetById("android-pixel-8")!, {
+    intervalMs: 5,
+    fitVerifyDelayMs: 1,
+    timezone: "Asia/Karachi",
+    locale: "ur-PK",
+    WebSocket: FakeSocket as any,
+  });
+  await sleep(60);
+  const socket = FakeSocket.instances[0]!;
+  const metrics = socket.sent.filter((m) => m.method === "Emulation.setDeviceMetricsOverride");
+  // First the preset viewport, then re-applied adapted to fill the window.
+  expect(metrics.map((m) => m.params.width)).toEqual([412, 484]);
+  expect(metrics[1]!.params).toMatchObject({ screenWidth: 484, height: 915, deviceScaleFactor: 2.625 });
+  expect(socket.sent.some((m) => m.method === "Emulation.setTimezoneOverride")).toBe(true);
+  expect(socket.sent.some((m) => m.method === "Emulation.setLocaleOverride")).toBe(true);
+  // The frame was measured before the override was applied.
+  const order = socket.sent.map((m) => m.method);
+  expect(order.indexOf("Runtime.evaluate")).toBeLessThan(order.indexOf("Emulation.setDeviceMetricsOverride"));
+  watcher.stop();
+  FakeSocket.actualWindowWidth = 409;
 });

@@ -351,21 +351,59 @@ export function userAgentMetadata(preset: DevicePreset): Record<string, unknown>
   };
 }
 
+export interface EmulationOptions {
+  acceptLanguage?: string;
+  /** Profile timezone (IANA name); applied so page time agrees with the profile. */
+  timezone?: string;
+  /** Profile locale (BCP-47); applied so navigator.language agrees with Accept-Language. */
+  locale?: string;
+  /**
+   * Wider layout width used only when the browser window cannot shrink to
+   * the preset viewport (Chromium enforces a ~500px minimum window width
+   * on Windows, wider than every phone viewport). Screen width follows it
+   * so innerWidth never exceeds screen.width; height/DPR/touch/UA stay
+   * the preset's. See mobile-emulation.ts.
+   */
+  widthOverride?: number;
+}
+
+function validTimezone(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+function validLocale(value: string | undefined): string | undefined {
+  return value && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(value) ? value : undefined;
+}
+
 export function emulationCommands(
   preset: DevicePreset,
-  opts: { acceptLanguage?: string } = {},
+  opts: EmulationOptions = {},
 ): EmulationCommand[] {
   if (preset.category === "desktop") return [];
+  const width = opts.widthOverride && opts.widthOverride > preset.viewportWidth
+    ? Math.round(opts.widthOverride)
+    : preset.viewportWidth;
+  const timezone = validTimezone(opts.timezone);
+  const locale = validLocale(opts.locale);
   return [
     {
       method: "Emulation.setDeviceMetricsOverride",
       params: {
-        width: preset.viewportWidth,
+        width,
         height: preset.viewportHeight,
         deviceScaleFactor: preset.devicePixelRatio,
         mobile: preset.category === "mobile",
-        screenWidth: preset.screenWidth,
+        screenWidth: width,
         screenHeight: preset.screenHeight,
+        positionX: 0,
+        positionY: 0,
+        screenOrientation: { type: "portraitPrimary", angle: 0 },
       },
     },
     {
@@ -380,5 +418,11 @@ export function emulationCommands(
         userAgentMetadata: userAgentMetadata(preset),
       },
     },
+    ...(timezone
+      ? [{ method: "Emulation.setTimezoneOverride", params: { timezoneId: timezone } }]
+      : []),
+    ...(locale
+      ? [{ method: "Emulation.setLocaleOverride", params: { locale } }]
+      : []),
   ];
 }

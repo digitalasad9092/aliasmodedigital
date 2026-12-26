@@ -4,9 +4,26 @@
  * Keeps a raw CDP connection to the launched browser for the life of the
  * launch and applies the device preset's emulation commands
  * (Emulation.setDeviceMetricsOverride / setTouchEmulationEnabled /
- * setUserAgentOverride, see device-presets.ts) to every page target:
- * the tabs that exist at launch and new tabs discovered by polling
- * Target.getTargets.
+ * setUserAgentOverride / timezone / locale, see device-presets.ts) to
+ * every page target: the tabs that exist at launch and new tabs
+ * discovered by polling Target.getTargets.
+ *
+ * Window fit: the device-metrics override fixes the layout viewport and
+ * does not scale to the window, so the window must match the viewport or
+ * a blank strip shows beside the page. Chromium enforces a minimum
+ * window width (~500px on Windows) wider than every phone viewport
+ * (360-412px), so on Windows the window simply cannot shrink to the
+ * preset width — that minimum, not a failed resize, is the side gap
+ * seen in test builds (window ~500px, content 412px, ~85px strip).
+ * The watcher therefore: measures the true frame BEFORE applying the
+ * override (afterwards innerWidth reports the emulated width and the
+ * frame measurement is contaminated), tries to resize to
+ * viewport + frame, verifies the resulting bounds, and if the engine
+ * clamped the width, widens the emulated viewport (and screen width,
+ * so the signals stay mutually consistent) to the actual inner width.
+ * The page then fills the window edge-to-edge; height, DPR, touch, UA
+ * and client hints stay the preset's. Tablets (800px+) fit exactly and
+ * keep the preset viewport untouched.
  *
  * This is device testing emulation on a desktop engine, not a real
  * Android/iOS operating system. Known limits, by design:
@@ -17,8 +34,10 @@
  *   fingerprint capture) and could leave tabs hung if this watcher died.
  * - Overrides are per page target; browser-internal pages (chrome://…)
  *   may reject them and are skipped quietly.
- * - The engine's own fingerprint persona stays a desktop persona
- *   (--fingerprint-platform only accepts windows/macos/linux).
+ * - Manually dragging the window wider after launch can bring the strip
+ *   back; relaunching refits. The engine's own fingerprint persona stays
+ *   a desktop persona (--fingerprint-platform only accepts
+ *   windows/macos/linux).
  */
 
 import { emulationCommands, type DevicePreset } from "./device-presets.ts";
@@ -31,28 +50,44 @@ export interface WindowMetrics {
   availHeight: number;
 }
 
+/** Frame (outer - inner) width, clamped to plausible window chrome. */
+export function frameWidth(metrics: WindowMetrics): number {
+  return Math.min(64, Math.max(0, Math.round(metrics.outerWidth - metrics.innerWidth)));
+}
+
 /**
  * Outer window bounds that make the page area exactly the emulated
- * viewport width. The CDP device-metrics override fixes the layout
- * viewport at the preset size and does NOT scale to the window, so any
- * window wider than the viewport leaves a blank strip beside the page
- * (the side gap seen in test builds, where the window was floored at
- * 420px for 360-412px viewports). Sizing the outer window to
- * viewport + measured frame (outer-inner) removes the strip while the
- * emulated viewport/DPR/touch/UA stay exactly the preset's. Height is
- * capped at the available screen height; a shorter window only scrolls.
+ * viewport width. Height is capped at the available screen height; a
+ * shorter window only scrolls.
  */
 export function mobileWindowBounds(
   preset: DevicePreset,
   metrics: WindowMetrics,
 ): { width: number; height: number } {
-  const frameW = Math.min(64, Math.max(0, Math.round(metrics.outerWidth - metrics.innerWidth)));
   const frameH = Math.min(200, Math.max(0, Math.round(metrics.outerHeight - metrics.innerHeight)));
   const height = preset.viewportHeight + frameH;
   return {
-    width: preset.viewportWidth + frameW,
+    width: preset.viewportWidth + frameWidth(metrics),
     height: metrics.availHeight > 0 ? Math.min(height, Math.round(metrics.availHeight)) : height,
   };
+}
+
+/**
+ * When the engine clamped the window wider than viewport + frame (its
+ * minimum window width), the emulated width that fills the actual inner
+ * width. Returns undefined when the window already fits, or when the
+ * gap is implausibly large (not an engine minimum — leave the preset
+ * viewport alone rather than inventing a huge "phone").
+ */
+export function adaptedViewportWidth(
+  preset: DevicePreset,
+  actualOuterWidth: number,
+  frameW: number,
+): number | undefined {
+  const inner = Math.round(actualOuterWidth) - frameW;
+  if (inner <= preset.viewportWidth + 2) return undefined;
+  if (inner > preset.viewportWidth + 160) return undefined;
+  return inner;
 }
 
 export interface MobileEmulationOptions {
@@ -61,6 +96,11 @@ export interface MobileEmulationOptions {
   onClose?: () => void;
   /** Profile locale for the Accept-Language header, e.g. "en-US". */
   acceptLanguage?: string;
+  /** Profile timezone (IANA) and locale (BCP-47) for CDP overrides. */
+  timezone?: string;
+  locale?: string;
+  /** Delay before verifying the window resize took effect. */
+  fitVerifyDelayMs?: number;
   WebSocket?: typeof WebSocket;
 }
 
@@ -76,9 +116,14 @@ export function watchMobileEmulation(
   const intervalMs = opts.intervalMs ?? 500;
   const Socket = opts.WebSocket ?? WebSocket;
   const socket = new Socket(ws);
-  const commands = emulationCommands(preset, { acceptLanguage: opts.acceptLanguage });
+  let commands = emulationCommands(preset, {
+    acceptLanguage: opts.acceptLanguage,
+    timezone: opts.timezone,
+    locale: opts.locale,
+  });
   const pending = new Map<number, (result: any) => void>();
   const applied = new Set<string>();
+  const sessions = new Map<string, string>();
   let windowFitted = false;
   let nextId = 1;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -107,22 +152,51 @@ export function watchMobileEmulation(
     opts.onClose?.();
   };
 
-  // Resize the browser window once so its page area matches the emulated
-  // viewport width exactly (no blank side strip). Best-effort: internal
-  // pages or a missing Browser domain just leave the launch size.
-  const fitWindow = async (targetId: string, sessionId: string) => {
+  const measure = async (sessionId: string): Promise<WindowMetrics | null> => {
     const evaluated = await send("Runtime.evaluate", {
       expression: "JSON.stringify({innerWidth,outerWidth,innerHeight,outerHeight,availHeight:screen.availHeight})",
       returnByValue: true,
     }, sessionId);
-    const metrics = JSON.parse(evaluated?.result?.value ?? "null") as WindowMetrics | null;
-    if (!metrics || !(metrics.innerWidth > 0)) return;
+    try {
+      const metrics = JSON.parse(evaluated?.result?.value ?? "null") as WindowMetrics | null;
+      return metrics && metrics.innerWidth > 0 ? metrics : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // Resize the window to the viewport; if the engine's minimum window
+  // width clamps it wider, widen the emulated viewport to fill the
+  // actual inner width and re-apply to every live session. New tabs get
+  // the adapted commands from then on. Best-effort throughout: a missing
+  // Browser domain just leaves the launch size.
+  const fitWindow = async (targetId: string, metrics: WindowMetrics) => {
     const win = await send("Browser.getWindowForTarget", { targetId });
     if (typeof win?.windowId !== "number") return;
+    const desired = mobileWindowBounds(preset, metrics);
     await send("Browser.setWindowBounds", {
       windowId: win.windowId,
-      bounds: { ...mobileWindowBounds(preset, metrics), windowState: "normal" },
+      bounds: { ...desired, windowState: "normal" },
     });
+    await new Promise((resolve) => setTimeout(resolve, opts.fitVerifyDelayMs ?? 200));
+    if (closed) return;
+    const actual = await send("Browser.getWindowBounds", { windowId: win.windowId });
+    const actualWidth = actual?.bounds?.width;
+    if (typeof actualWidth !== "number") return;
+    const adapted = adaptedViewportWidth(preset, actualWidth, frameWidth(metrics));
+    if (!adapted) return;
+    commands = emulationCommands(preset, {
+      acceptLanguage: opts.acceptLanguage,
+      timezone: opts.timezone,
+      locale: opts.locale,
+      widthOverride: adapted,
+    });
+    for (const sessionId of sessions.values()) {
+      for (const command of commands) await send(command.method, command.params, sessionId);
+    }
+    opts.log?.(
+      `mobile emulation (${preset.id}): window minimum ${Math.round(actualWidth)}px is wider than the ${preset.viewportWidth}px viewport; emulated width adapted to ${adapted}px so the page fills the window`,
+    );
   };
 
   const applyToTarget = async (targetId: string) => {
@@ -131,13 +205,17 @@ export function watchMobileEmulation(
     if (typeof sessionId !== "string" || !sessionId) return;
     // Keep the session attached for the life of the watcher: emulation
     // overrides are scoped to the session that set them.
+    sessions.set(targetId, sessionId);
+    // Measure BEFORE the override: afterwards innerWidth reports the
+    // emulated viewport, which would corrupt the frame measurement.
+    const metrics = !windowFitted && commands.length > 0 ? await measure(sessionId) : null;
     for (const command of commands) {
       await send(command.method, command.params, sessionId);
     }
     opts.log?.(`mobile emulation (${preset.id}) applied to a tab`);
-    if (!windowFitted && commands.length > 0) {
+    if (metrics && !windowFitted) {
       windowFitted = true;
-      await fitWindow(targetId, sessionId).catch(() => {});
+      await fitWindow(targetId, metrics).catch(() => {});
     }
   };
 
@@ -145,7 +223,12 @@ export function watchMobileEmulation(
     const targets = ((await send("Target.getTargets"))?.targetInfos ?? [])
       .filter((target: any) => target.type === "page" && typeof target.targetId === "string");
     const live = new Set<string>(targets.map((target: any) => target.targetId));
-    for (const targetId of applied) if (!live.has(targetId)) applied.delete(targetId);
+    for (const targetId of applied) {
+      if (!live.has(targetId)) {
+        applied.delete(targetId);
+        sessions.delete(targetId);
+      }
+    }
     for (const target of targets) {
       if (closed) return;
       if (applied.has(target.targetId)) continue;

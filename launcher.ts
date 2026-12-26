@@ -1774,6 +1774,8 @@ export class Launcher {
     this.mobileEmulations.get(profileId)?.stop();
     const watcher = this.watchMobileEmulationFn(ws, preset!, {
       acceptLanguage: profile.locale,
+      timezone: profile.timezone,
+      locale: profile.locale,
       log: (msg) => this.log(`${profileId}: ${msg}`),
       onClose: () => { if (this.mobileEmulations.get(profileId) === watcher) this.mobileEmulations.delete(profileId); },
     });
@@ -1785,7 +1787,10 @@ export class Launcher {
     const profile = this.store.getProfile(profileId);
     const launch = this.store.getLaunch(profileId);
     if (!profile || !launch || launch.engine === "firefox") return;
-    const needsWindowFit = !!this.watchWindowFitFn && !!profile.chromiumRuntime && !launch.headless && !this.windowFits.has(profileId);
+    // Mobile profiles are excluded from the desktop window fit (as at
+    // launch): the emulation watcher owns their window size, and the two
+    // watchers would fight over the bounds.
+    const needsWindowFit = !!this.watchWindowFitFn && !!profile.chromiumRuntime && !launch.headless && !hasMobilePreset(profile) && !this.windowFits.has(profileId);
     const needsEmulation = !!this.watchMobileEmulationFn && hasMobilePreset(profile) && !this.mobileEmulations.has(profileId);
     if (!needsWindowFit && !needsEmulation) return;
     const ws = await this.probeLaunchCdp(launch);

@@ -450,8 +450,10 @@ test("Admin invitations are read-only for Admin viewers", () => {
 test("Cloud Delete requires edit permission for every selected profile", () => {
   expect(app).toContain('const selectedEditable = [...selected].every((id) => profiles.find((profile) => profile.id === id)?.permission === "edit");');
   expect(app).toContain('{(!isCloudMode || selectedEditable) && (');
-  expect(app).toContain('data-tip={appMode?.legacyRemote ? t("Delete selected profiles") : t("Move selected profiles to Trash")} disabled={!selected.size || deleting} onClick={deleteSelected}');
-  expect(app).toContain('setSelected(new Set([...(r.locked ?? []), ...(r.failed ?? [])]));');
+  expect(app).toContain('data-tip={appMode?.legacyRemote ? t("Delete selected profiles") : t("Move selected profiles to Trash")} disabled={!selected.size || deleting} onClick={() => deleteSelected()}');
+  // Scoped (Mobile Profiles) delete keeps unrelated selections, failures stay selected.
+  expect(app).toContain("const n = new Set([...s].filter((id) => !ids.includes(id)));");
+  expect(app).toContain('canDelete={!isCloudMode || profiles.filter((p) => p.mobileEmulation && selected.has(p.id)).every((p) => p.permission === "edit")}');
 });
 
 test("the roster numbers every profile and prefers a custom NO. over the serial", () => {
@@ -1109,15 +1111,25 @@ test("AXD Phase 3: wizard steps, review and duplicate action are wired", () => {
   expect(styles).toContain(".axd-bulk-card {");
 });
 
-test("Mobile Profiles screen is real, labelled as emulation, device choice is simple", () => {
+test("Mobile Profiles screen is real, device choice is simple, selection checkboxes work", () => {
   const presetsUi = readFileSync(join(import.meta.dir, "web", "device-presets-ui.tsx"), "utf8");
   expect(app).toContain('mobile: "Mobile Profiles"');
   expect(app).not.toContain("DevicePresetsPage");
   expect(app).toContain("<MobileProfilesPage");
   expect(app).toContain("<DevicePresetPicker");
-  // Emulation must be labelled as emulation, never as a real mobile OS.
-  expect(presetsUi).toContain("not a real Android or iOS device or operating system");
+  // The technical emulation banner is not shown to users (user request);
+  // factual limits live in Help instead. No claim of a real phone OS either.
+  expect(presetsUi).not.toContain("Mobile emulation for device testing");
+  expect(presetsUi).not.toContain("EMULATION_NOTICE");
   expect(presetsUi).toContain("mobileEmulation");
+  // Selection checkboxes: per-row, select-all with indeterminate state,
+  // selected count and real bulk open/close/delete actions.
+  expect(presetsUi).toContain('aria-label={t("Select all mobile profiles")}');
+  expect(presetsUi).toContain("indeterminate");
+  expect(presetsUi).toContain("onOpenSelected");
+  expect(presetsUi).toContain("onCloseSelected");
+  expect(presetsUi).toContain("onDeleteSelected");
+  expect(app).toContain("onOpenSelected={(ids) => bulkRun(");
   // No fake subscription/revenue stats were introduced with these screens.
   expect(presetsUi).not.toContain("Revenue");
   expect(presetsUi).not.toContain("Upgrade to Pro");

@@ -2570,14 +2570,16 @@ function App() {
     }
   };
 
-  const deleteSelected = async () => {
-    const ids = [...selected];
+  const deleteSelected = async (onlyIds?: string[]) => {
+    const ids = onlyIds ?? [...selected];
     if (ids.length === 0 || deleteInFlight.current) return;
     if (!await confirm({
       title: appMode?.legacyRemote ? t("Delete profiles") : t("Move to Trash"),
       message: appMode?.legacyRemote
         ? `Delete ${ids.length} profile(s)? This removes them from the roster (and any saved session). This can't be undone.`
-        : `Move all ${ids.length.toLocaleString()} selected profiles to Trash? This includes every selected page. You can restore them with their saved data.`,
+        : onlyIds
+          ? `Move ${ids.length.toLocaleString()} selected profile(s) to Trash? You can restore them with their saved data.`
+          : `Move all ${ids.length.toLocaleString()} selected profiles to Trash? This includes every selected page. You can restore them with their saved data.`,
       confirmLabel: appMode?.legacyRemote ? t("Delete") : t("Move to Trash"),
       danger: true,
     })) return;
@@ -2598,7 +2600,13 @@ function App() {
         r.failed?.length && `${r.failed.length} failed`,
       ].filter(Boolean);
       if (problems.length) setActionErr(`${problems.join("; ")}. These profiles remain selected.`);
-      setSelected(new Set([...(r.locked ?? []), ...(r.failed ?? [])]));
+      // Keep failures selected; a scoped delete (Mobile Profiles) must not
+      // drop selections made elsewhere.
+      setSelected((s) => {
+        const n = new Set([...s].filter((id) => !ids.includes(id)));
+        [...(r.locked ?? []), ...(r.failed ?? [])].forEach((id) => n.add(id));
+        return n;
+      });
       flash(`${r.deleted.toLocaleString()} profiles ${appMode?.legacyRemote ? "deleted" : "moved to Trash"}`);
       await load();
     } catch (e) {
@@ -3290,8 +3298,8 @@ function App() {
   };
 
   // ---- Bulk open / close (bounded concurrency) ----
-  const bulkRun = async (op: (id: string) => Promise<any>, pick: (p: UiProfile) => boolean) => {
-    const ids = [...selected].filter((id) => { const p = profiles.find((x) => x.id === id); return p && pick(p); });
+  const bulkRun = async (op: (id: string) => Promise<any>, pick: (p: UiProfile) => boolean, onlyIds?: string[]) => {
+    const ids = (onlyIds ?? [...selected]).filter((id) => { const p = profiles.find((x) => x.id === id); return p && pick(p); });
     if (!ids.length) return;
     setActionErr(null);
     setBusy((b) => { const n = { ...b }; ids.forEach((id) => (n[id] = true)); return n; });
@@ -4122,6 +4130,20 @@ function App() {
           profiles={profiles}
           busy={busy}
           canCreate={canEditCloud}
+          selected={selected}
+          deleteLabel={appMode?.legacyRemote ? t("Delete") : t("Move to Trash")}
+          canDelete={!isCloudMode || profiles.filter((p) => p.mobileEmulation && selected.has(p.id)).every((p) => p.permission === "edit")}
+          onToggle={toggle}
+          onToggleAll={(ids) => setSelected((s) => {
+            const n = new Set(s);
+            if (ids.every((id) => n.has(id))) ids.forEach((id) => n.delete(id));
+            else ids.forEach((id) => n.add(id));
+            return n;
+          })}
+          onClearSelection={(ids) => setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))))}
+          onOpenSelected={(ids) => bulkRun(openCountedProfile, (p) => !p.running && !p.mobilePersona, ids)}
+          onCloseSelected={(ids) => bulkRun(closeProfile, (p) => p.running, ids)}
+          onDeleteSelected={(ids) => deleteSelected(ids)}
           onCreateMobile={(presetId) => openCreate(presetId)}
           onOpen={(profile) => act(profile.id, openCountedProfile)}
           onClose={(profile) => act(profile.id, closeProfile)}
@@ -4338,7 +4360,7 @@ function App() {
           </div>
           <span className="spacer" />
           {(!isCloudMode || selectedEditable) && (
-            <button className="btn danger tip" data-tip={appMode?.legacyRemote ? t("Delete selected profiles") : t("Move selected profiles to Trash")} disabled={!selected.size || deleting} onClick={deleteSelected}>
+            <button className="btn danger tip" data-tip={appMode?.legacyRemote ? t("Delete selected profiles") : t("Move selected profiles to Trash")} disabled={!selected.size || deleting} onClick={() => deleteSelected()}>
               <Icon name="trash" className="sm" />{deleting ? t("Processing…") : appMode?.legacyRemote ? t("Delete") : t("Move {count} to Trash", { count: selected.size.toLocaleString() })}
             </button>
           )}
