@@ -50,6 +50,8 @@ export interface UiProfile {
   seeded: boolean;
   screen: string;
   mobilePersona?: boolean;
+  /** Device OS presented: windows/macos/linux/android/ios, "" or absent when unknown. */
+  deviceOs?: string;
   has2fa: boolean;
   /** Store serial (SQLite rowid). Absent in Cloud mode, where the roster is remote. */
   serial?: number | null;

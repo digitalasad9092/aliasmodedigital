@@ -533,7 +533,7 @@ test("the bulk bar shows Close only when a selected browser is open", () => {
 
 test("tag search shares the existing folder, number, name, and ID filter", () => {
   const source = app.slice(app.indexOf("    const matched = profiles.filter"), app.indexOf("    // Only the chosen column decides the order"));
-  const filter = new Function("profiles", "group", "q", "numbering", "sharedOnly = false", "sharedProfiles = []", "selectedScope = new Set([group])", `${source}\nreturn matched;`);
+  const filter = new Function("profiles", "group", "q", "numbering", "sharedOnly = false", "sharedProfiles = []", "selectedScope = new Set([group])", "deviceFilter = 'all'", "matchesDeviceFilter = () => true", `${source}\nreturn matched;`);
   const profiles = [
     { id: "alpha", name: "First", group: "A", tags: ["Warm", "Priority"] },
     { id: "beta", name: "Second", group: "B", tags: ["warm"] },
@@ -792,7 +792,7 @@ test("short sidebars keep folder space and let navigation scroll without clippin
 test("roster columns declare their own width and never collapse", () => {
   // One registry drives the header cells and the table's min-width, so a column
   // cannot be squeezed below a readable size.
-  expect(app).toContain('{ key: "name", label: "Name", sort: true, width: 220 }');
+  expect(app).toContain('{ key: "name", label: "Name", sort: true, width: 210 }');
   expect(app).toContain("const CHECKBOX_COLUMN_WIDTH = 44;");
   expect(app).toContain("const tableMinWidth = CHECKBOX_COLUMN_WIDTH + shownColumns.reduce((total, column) => total + column.width, 0);");
   expect(app).toContain('style={{ minWidth: tableMinWidth }}');
@@ -813,7 +813,7 @@ test("the roster keeps only the columns that matter and stays compact", () => {
   for (const key of ["health", "created", "opened"]) {
     expect(app).not.toContain(`key: "${key}"`);
   }
-  expect(app).toContain('{ key: "proxy", label: "Proxy", sort: true, width: 160 }');
+  expect(app).toContain('{ key: "proxy", label: "Proxy", sort: true, width: 150 }');
   expect(app).toContain('{ key: "action", label: "Action", sort: false, width: 190 }');
   expect(app).not.toContain("healthFilter");
 });
@@ -890,7 +890,7 @@ test("the second accent marks identity, and the credit matches the website", () 
   // Two accents only work if each means something: the live build's brand blue
   // (#3366e6) marks actions, peach marks identity. A peach button or a blue
   // custom NO. would break that split.
-  expect(styles).toContain("--accent: #3366e6;");
+  expect(styles).toContain("--accent: #0b63e5;");
   expect(styles).toContain("--accent-2: #ff9e7a;");
   expect(styles).toContain("td.col-no .no-text.custom { color: var(--accent-2-ink); }");
   expect(styles).toContain("linear-gradient(150deg, var(--accent), var(--accent-2))");
@@ -1108,4 +1108,44 @@ test("a full proxy string pasted into Host, Port or User fills every proxy field
   // Only text that parses as a whole proxy is taken over; the password field never is.
   expect(app).toContain("parsePastedProxy(pasted,");
   expect(app).not.toMatch(/value=\{form\.pass\}[^>]*onPaste=\{onProxyFieldPaste\}/);
+});
+
+test("AXD dashboard hero and stat cards use real roster data only (Phase 2)", () => {
+  expect(app).toContain('className="axd-dashboard"');
+  expect(app).toContain('t("Your Digital World. Your Control.")');
+  expect(app).toContain('t("Create New Profile")');
+  expect(app).toContain("const axdStats = dashboardStats(profiles, existingGroups.length);");
+  expect(app).toContain("{axdStats.total.toLocaleString()}");
+  expect(app).toContain("{axdStats.running.toLocaleString()}");
+  expect(app).toContain("{axdStats.withProxy.toLocaleString()}");
+  // The reference design's sample commerce numbers have no data source yet
+  // and must never be hardcoded into the dashboard.
+  expect(app).not.toContain("1,248");
+  expect(app).not.toContain("$12,840");
+  expect(app).not.toContain("Pro Plan");
+  expect(app).not.toContain("Active Users");
+  expect(app).not.toContain("Revenue");
+});
+
+test("AXD sidebar, device tabs and Browser/Device/Status columns (Phase 2)", () => {
+  expect(app).toContain('data-tip={t("Dashboard")}');
+  expect(app).toContain("onClick={openDashboard}");
+  expect(app).toContain('className="axd-device-tabs"');
+  expect(app).toContain('onClick={() => setDeviceFilter("desktop")}');
+  expect(app).toContain('onClick={() => setDeviceFilter("mobile")}');
+  expect(app).toContain("if (!matchesDeviceFilter(p, deviceFilter)) return false;");
+  expect(app).toContain('{ key: "browser", label: "Browser", sort: true, width: 150 }');
+  expect(app).toContain('{ key: "device", label: "Device", sort: true, width: 104 }');
+  expect(app).toContain('{ key: "status", label: "Status", sort: true, width: 104 }');
+  expect(app).toContain("{deviceOsLabel(p)}");
+  expect(app).toContain('className="status-pill running"');
+  // No dead nav items for later-phase features.
+  expect(app).not.toContain('t("Mobile Profiles")');
+  expect(app).not.toContain('t("Bulk Create")');
+  expect(app).not.toContain('t("Device Presets")');
+  expect(app).not.toContain('t("Account & Subscription")');
+  // Sapphire design system: deep-blue sidebar, electric primary, light default.
+  expect(styles).toContain("linear-gradient(180deg, #04163c 0%, #062a6e 55%, #0a3f9e 130%)");
+  expect(styles).toContain(".axd-stat {");
+  expect(styles).toContain(".axd-device-tab.active {");
 });

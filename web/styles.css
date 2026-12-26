@@ -47,43 +47,43 @@
   /* Surfaces. Two neutral panes: the sidebar sits on --bg and the content on
      --surface. Greys carry no colour of their own, so the accent is the only
      hue on screen. */
-  --bg: #f4f4f6;
+  --bg: #e7eefc;
   --surface: #ffffff;
-  --surface-sunken: #fafafb;
-  --surface-hover: #f1f1f3;
-  --surface-active: #e8e8eb;
+  --surface-sunken: #f4f8ff;
+  --surface-hover: #edf3ff;
+  --surface-active: #dce9ff;
   /* Hover and current-item washes for anything that sits on the canvas (the
      sidebar): a tint of the ink, so it reads the same on any ground. */
-  --tint-hover: rgba(13, 13, 16, .05);
-  --tint-active: rgba(13, 13, 16, .085);
+  --tint-hover: rgba(11, 99, 229, .06);
+  --tint-active: rgba(11, 99, 229, .12);
 
   /* Ink, from headings down to placeholder text. */
-  --ink: #0d0d10;
-  --ink-soft: #3b3b42;
-  --muted: #6f6f7a;
-  --faint: #a0a0aa;
+  --ink: #0a1633;
+  --ink-soft: #24365e;
+  --muted: #5b6f96;
+  --faint: #8aa0c4;
 
   /* Hairlines. --line separates regions, --line-soft separates list rows. */
-  --line: #e6e6ea;
-  --line-soft: #efeff2;
-  --line-strong: #cfcfd6;
+  --line: #d9e4f5;
+  --line-soft: #e8effa;
+  --line-strong: #b9cdec;
 
   /* AliasMode brand blue — the exact accent the live beta42 dashboard ships
      (#3366e6 with its #eef3ff wash, #c5d6fb line and #284a9e ink), so the
      redesign keeps the colour operators already know. One accent drives every
      primary action, link and selected state. */
-  --accent: #3366e6;
-  --accent-hover: #2a58cf;
-  --accent-press: #2349ad;
-  --accent-soft: #eef3ff;
-  --accent-soft-hover: #dfe9fd;
-  --accent-line: #c5d6fb;
-  --accent-ink: #284a9e;
+  --accent: #0b63e5;
+  --accent-hover: #0a55c4;
+  --accent-press: #08479f;
+  --accent-soft: #e8f1ff;
+  --accent-soft-hover: #d8e8ff;
+  --accent-line: #bcd4fb;
+  --accent-ink: #0a4db3;
   /* Filled-control blue: the flat #3366e6 the live build paints, shared by
      BOTH themes so the brand colour never shifts between light and dark. */
-  --accent-fill: #3366e6;
-  --accent-fill-hover: #2a58cf;
-  --accent-fill-press: #2349ad;
+  --accent-fill: #0f6bff;
+  --accent-fill-hover: #0b63e5;
+  --accent-fill-press: #08479f;
   --on-fill: #ffffff;
   /* Filled accent controls are flat on light; the dark theme gives them a
      faint halo, the one decorative shadow in the system. */
@@ -122,9 +122,9 @@
 
   --r-xs: 4px;
   --r-sm: 6px;
-  --r-md: 7px;
-  --r-lg: 10px;
-  --r-xl: 12px;
+  --r-md: 9px;
+  --r-lg: 14px;
+  --r-xl: 18px;
   --r-pill: 999px;
 
   /* Control fill: flat. The dark theme swaps it for a lifted grey, which is
@@ -139,7 +139,7 @@
 
   /* Shadow ink. Only things that float above the page cast a shadow: menus,
      dialogs and toasts. Controls and cards are drawn with hairlines alone. */
-  --shadow-rgb: 13, 13, 16;
+  --shadow-rgb: 10, 45, 110;
   --shadow-a1: 0.03;
   --shadow-a2: 0.05;
   --shadow-a3: 0.12;
@@ -149,8 +149,8 @@
   --sh-ctl-hover: 0 0 #0000;
   --sh-xs: 0 1px 2px rgba(var(--shadow-rgb), 0.04);
   /* The content sheet floats a hair above the canvas. */
-  --sh-sheet: 0 1px 2px rgba(var(--shadow-rgb), 0.04), 0 8px 24px -16px rgba(var(--shadow-rgb), 0.10);
-  --sh-sm: 0 0 #0000;
+  --sh-sheet: 0 1px 2px rgba(var(--shadow-rgb), 0.05), 0 18px 40px -24px rgba(var(--shadow-rgb), 0.35);
+  --sh-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.05), 0 10px 28px -18px rgba(var(--shadow-rgb), 0.28);
   --sh-md: 0 6px 20px rgba(var(--shadow-rgb), var(--shadow-a2));
   --sh-pop: 0 12px 32px rgba(var(--shadow-rgb), var(--shadow-a3)), 0 2px 6px rgba(var(--shadow-rgb), 0.05);
   --sh-modal: 0 28px 70px rgba(var(--shadow-rgb), var(--shadow-a4)), 0 4px 12px rgba(var(--shadow-rgb), 0.08);
@@ -162,11 +162,11 @@
      block swaps the whole image instead. */
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236f6f7a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 
-  --ring: 0 0 0 3px rgba(51, 102, 230, 0.16);
+  --ring: 0 0 0 3px rgba(11, 99, 229, 0.18);
   --ring-danger: 0 0 0 3px rgba(220, 59, 50, 0.15);
   --ease: cubic-bezier(.2, .8, .3, 1);
 
-  --sidebar-w: 232px;
+  --sidebar-w: 248px;
   --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", SFMono-Regular, "SF Mono", "JetBrains Mono",
@@ -1846,37 +1846,37 @@ button.access-twist:hover:not(:disabled) { color: var(--ink); background: var(--
      surfaces would make every panel look faintly blue and muddy the accent it
      is meant to echo — on a neutral ground the blue actually reads as blue.
      The sidebar pane sits one step below the content pane, as in light. */
-  --bg: #09090b;
-  --surface: #0f0f12;
-  --surface-sunken: #0c0c0f;
-  --surface-hover: #1a1a1f;
-  --surface-active: #232329;
+  --bg: #040a1c;
+  --surface: #0a1428;
+  --surface-sunken: #071021;
+  --surface-hover: #101e3a;
+  --surface-active: #16294d;
   --tint-hover: rgba(255, 255, 255, .055);
   --tint-active: rgba(255, 255, 255, .095);
   --sh-sheet: 0 0 #0000;
 
-  --ink: #f2f2f5;
-  --ink-soft: #c5c5ce;
-  --muted: #8b8b98;
-  --faint: #5d5d69;
+  --ink: #eef4ff;
+  --ink-soft: #c7d7f5;
+  --muted: #93a9cf;
+  --faint: #647da6;
 
-  --line: #222228;
-  --line-soft: #1a1a1f;
-  --line-strong: #363640;
+  --line: #1b2c4f;
+  --line-soft: #14233f;
+  --line-strong: #2a4170;
 
   /* The accent lifts on dark: #3366e6 is too dense against a near-black ground
      to read as the same colour the light theme uses. */
-  --accent: #5e88f0;
-  --accent-hover: #7a9df4;
-  --accent-press: #4b74e8;
+  --accent: #4d94ff;
+  --accent-hover: #6fa9ff;
+  --accent-press: #2f7df2;
   /* The fill itself stays the light theme's #3366e6 — only its hover flips
      LIGHTER, because darker-on-hover sinks into a dark ground. */
   --accent-fill-hover: #4573e9;
   --accent-fill-press: #2a58cf;
-  --accent-soft: #151f38;
-  --accent-soft-hover: #1b2949;
-  --accent-line: #2b3f6e;
-  --accent-ink: #b3c6f8;
+  --accent-soft: #0d2148;
+  --accent-soft-hover: #122b5c;
+  --accent-line: #21457f;
+  --accent-ink: #a9c8ff;
   /* On a near-black ground a filled accent control carries a faint halo. */
   --glow: 0 0 0 1px rgba(94, 136, 240, .28), 0 4px 18px -6px rgba(94, 136, 240, .55);
   --glow-strong: 0 0 0 1px rgba(94, 136, 240, .40), 0 6px 22px -6px rgba(94, 136, 240, .70);
@@ -1907,9 +1907,9 @@ button.access-twist:hover:not(:disabled) { color: var(--ink); background: var(--
   /* Elevation without drop shadows: a raised control is simply lighter. Fill
      and border stay close in value — a high-contrast rim made every dark
      button read as a harsh outlined box. */
-  --ctl: #17171c;
-  --ctl-hover: #1f1f25;
-  --ctl-border: #2a2a31;
+  --ctl: #0e1c36;
+  --ctl-hover: #142747;
+  --ctl-border: #21365e;
   --on-accent: #0a1220;
   --raised: #26262d;
 
@@ -2037,3 +2037,216 @@ button.access-twist:hover:not(:disabled) { color: var(--ink); background: var(--
 /* AXD Browser wordmark (Phase 1 branding; final logo pending owner source file). */
 .axd-wordmark { display: inline-flex; align-items: center; justify-content: center; min-width: 2.4em; padding: 0.12em 0.35em; margin-right: 0.45em; border-radius: 0.35em; background: linear-gradient(135deg, #0b3d91, #1e90ff); color: #fff; font-weight: 800; letter-spacing: 0.04em; }
 .sidebar.collapsed .axd-wordmark { font-size: 11px; margin-right: 0; }
+
+/* ============================================================================
+   AXD Browser design system (Phase 2 GUI redesign)
+
+   Premium white/sapphire per the approved references: a deep sapphire
+   sidebar in both themes, electric-blue primary actions, modern cards with
+   subtle blue-tinted shadows, and a clean profile table. Light is the
+   default theme; dark redefines the same tokens above, so every component
+   below works in both without per-theme rules.
+   ========================================================================== */
+
+/* Deep sapphire sidebar. Tokens are scoped to the sidebar so the existing
+   nav/folder/footer rules recolor without being rewritten; popovers opened
+   from the sidebar inherit the same deep surface and stay readable. */
+.sidebar {
+  --ink: #ffffff;
+  --ink-soft: #dbe7ff;
+  --muted: #a9c2ee;
+  --faint: #84a6e2;
+  --line: rgba(148, 187, 255, .20);
+  --line-soft: rgba(148, 187, 255, .13);
+  --line-strong: rgba(148, 187, 255, .38);
+  --surface: #0a2a63;
+  --surface-sunken: #071f4d;
+  --surface-hover: rgba(255, 255, 255, .10);
+  --surface-active: rgba(255, 255, 255, .16);
+  --tint-hover: rgba(255, 255, 255, .08);
+  --tint-active: rgba(38, 132, 255, .55);
+  --ctl: rgba(255, 255, 255, .08);
+  --ctl-hover: rgba(255, 255, 255, .14);
+  --ctl-border: rgba(148, 187, 255, .28);
+  --accent: #7db4ff;
+  --accent-soft: rgba(38, 132, 255, .22);
+  --accent-soft-hover: rgba(38, 132, 255, .32);
+  --accent-line: rgba(125, 180, 255, .45);
+  --accent-ink: #cfe4ff;
+  --raised: #0d3170;
+  padding: 16px 12px 12px;
+  background:
+    radial-gradient(420px 300px at 120% -10%, rgba(38, 132, 255, .45), transparent 65%),
+    linear-gradient(180deg, #04163c 0%, #062a6e 55%, #0a3f9e 130%);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .sidebar {
+  background:
+    radial-gradient(420px 300px at 120% -10%, rgba(38, 132, 255, .35), transparent 65%),
+    linear-gradient(180deg, #020c24 0%, #041a44 55%, #072c6e 130%);
+}
+.sidebar .brand { font-size: 16px; color: #fff; }
+.sidebar .brand .axd-wordmark {
+  min-width: 0; margin-right: 2px; padding: 0; background: none;
+  font-size: 26px; font-weight: 850; letter-spacing: .01em;
+  background-image: linear-gradient(120deg, #9fd0ff, #2f8bff 60%, #7db4ff);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.sidebar.collapsed .brand .axd-wordmark { font-size: 15px; }
+.brand-tagline { margin: -4px 6px 12px; color: var(--muted); font-size: 11.5px; font-weight: 550; }
+.sidebar.collapsed .brand-tagline { display: none; }
+.sidebar .appversion { color: var(--faint); }
+.sidebar .navitem { padding: 8px 10px; border-radius: 10px; font-weight: 550; }
+.sidebar .navitem.active {
+  background: linear-gradient(90deg, #1b7bff, #0b63e5);
+  color: #fff; font-weight: 650;
+  box-shadow: 0 8px 20px -10px rgba(27, 123, 255, .9);
+}
+.sidebar .navitem.active .icon { color: #fff; }
+.sidebar .navitem .cnt {
+  min-width: 24px; padding: 1px 7px; border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, .14); color: var(--ink-soft);
+}
+.sidebar .navitem.active .cnt { background: rgba(255, 255, 255, .22); color: #fff; }
+.sidebar .folder { border-radius: 9px; }
+.sidebar .folder.active { background-color: rgba(38, 132, 255, .35); color: #fff; }
+.sidebar .folder.active .icon { color: #bcd9ff; }
+.sidebar .footer-mark {
+  background-image: linear-gradient(180deg, rgba(159, 208, 255, .75), rgba(47, 139, 255, .25));
+}
+.sidebar .newrow .newbtn { height: 36px; border-radius: 10px; }
+.sidebar .newrow .importbtn { height: 36px; border-radius: 10px; }
+
+/* Electric-blue primary actions and softer controls everywhere. */
+.btn, .iconbtn { border-radius: 9px; }
+.btn.primary {
+  background: linear-gradient(180deg, #2f8bff, #0b63e5);
+  border-color: #0b63e5;
+  box-shadow: 0 8px 18px -10px rgba(11, 99, 229, .8);
+}
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1b7bff, #0a55c4);
+  border-color: #0a55c4;
+}
+.btn.primary:active:not(:disabled) { background: #08479f; }
+.input, .select { border-radius: 9px; }
+.settings-card, .identity-card, .script-library, .scripts-list {
+  border-radius: var(--r-lg); box-shadow: var(--sh-sm);
+}
+.main { border-radius: 20px; margin: 10px 10px 10px 0; }
+.pagehead { height: 58px; background: linear-gradient(180deg, var(--surface), var(--surface-sunken)); }
+.pagehead h1 { font-size: 17px; font-weight: 700; }
+.account-button .avatar { background: linear-gradient(150deg, #2f8bff, #0a3f9e); }
+
+/* Dashboard hero + real-data stat cards. */
+.axd-dashboard {
+  flex: 0 1 auto; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 18px 20px 4px;
+  background: linear-gradient(180deg, var(--surface-sunken), var(--surface));
+}
+.axd-hero {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 20px;
+  padding: 24px 28px; border-radius: 20px;
+  border: 1px solid var(--accent-line);
+  background:
+    radial-gradient(560px 260px at 88% -30%, rgba(47, 139, 255, .35), transparent 65%),
+    linear-gradient(120deg, var(--accent-soft), var(--surface) 62%);
+  box-shadow: var(--sh-sm);
+}
+.axd-hero-copy { min-width: 0; }
+.axd-eyebrow {
+  display: inline-block; padding: 3px 10px; border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent-ink);
+  border: 1px solid var(--accent-line);
+  font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+}
+.axd-hero h2 { margin: 10px 0 2px; font-size: 34px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); }
+.axd-tagline { margin: 0; font-size: 17px; font-weight: 650; color: var(--ink-soft); }
+.axd-hero-sub { margin: 8px 0 0; max-width: 520px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.axd-hero-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+.axd-hero-actions .btn { height: 36px; padding: 0 16px; border-radius: 10px; font-weight: 650; }
+.axd-hero-mark { margin-left: auto; flex: 0 0 auto; }
+.axd-hero-mark .axd-wordmark {
+  min-width: 0; margin: 0; padding: 22px 26px; border-radius: 22px;
+  font-size: 44px; font-weight: 850;
+  background: linear-gradient(145deg, #0a3f9e, #1b7bff);
+  box-shadow: 0 24px 44px -20px rgba(11, 99, 229, .75);
+}
+.axd-stats {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.axd-stat {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px; border-radius: var(--r-lg);
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--sh-sm);
+  transition: transform .15s var(--ease), box-shadow .15s var(--ease), border-color .15s var(--ease);
+}
+.axd-stat:hover { transform: translateY(-1px); border-color: var(--accent-line); }
+.axd-stat-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 42px; height: 42px; flex: 0 0 auto; border-radius: 12px;
+  color: var(--accent-ink); background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+.axd-stat-icon .icon { width: 20px; height: 20px; }
+.axd-stat-body { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.axd-stat-body small { color: var(--muted); font-size: 11.5px; font-weight: 650; letter-spacing: .02em; }
+.axd-stat-body b { color: var(--ink); font-size: 22px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.axd-stat-body span { color: var(--faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Profile management bar with All / Desktop / Mobile tabs. */
+.axd-profilebar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  flex: 0 0 auto; padding: 14px 20px 10px;
+}
+.axd-profilebar-title { display: flex; flex-direction: column; line-height: 1.3; }
+.axd-profilebar-title strong { color: var(--ink); font-size: 15px; font-weight: 700; }
+.axd-profilebar-title span { color: var(--muted); font-size: 12px; }
+.axd-device-tabs {
+  display: inline-flex; gap: 4px; padding: 4px;
+  background: var(--surface-sunken); border: 1px solid var(--line); border-radius: 12px;
+}
+.axd-device-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 13px; border: 0; border-radius: 9px;
+  background: none; color: var(--muted);
+  font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  transition: background .13s var(--ease), color .13s var(--ease), box-shadow .13s var(--ease);
+}
+.axd-device-tab:hover { color: var(--ink); background: var(--surface-hover); }
+.axd-device-tab.active {
+  background: linear-gradient(180deg, #2f8bff, #0b63e5); color: #fff;
+  box-shadow: 0 8px 16px -10px rgba(11, 99, 229, .85);
+}
+
+/* Cleaner profile table: Browser / Device / Status columns. */
+.profile-table thead th { background: var(--surface-sunken); height: 38px; }
+.profile-table tbody td { height: 48px; }
+.profile-table tbody tr:hover td { background: var(--surface-hover); }
+td.col-browser, td.col-device, td.col-status { overflow: hidden; text-overflow: ellipsis; }
+.browser-cell, .device-cell {
+  display: inline-flex; align-items: center; gap: 7px;
+  color: var(--ink-soft); font-size: 12.5px; font-weight: 550; white-space: nowrap;
+}
+.browser-cell .engine-mark { width: 15px; height: 15px; color: var(--accent); }
+.device-cell .icon { color: var(--accent); }
+.status-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: var(--r-pill);
+  font-size: 11.5px; font-weight: 700; white-space: nowrap;
+}
+.status-pill.running { color: var(--success-ink); background: var(--success-soft); border: 1px solid var(--success-line); }
+.status-pill.ready { color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); }
+.status-pill.locked { color: var(--warn-ink); background: var(--warn-soft); border: 1px solid var(--warn-line); }
+
+@media (max-width: 900px) {
+  .axd-hero { padding: 18px; }
+  .axd-hero h2 { font-size: 26px; }
+  .axd-hero-mark { display: none; }
+  .axd-dashboard { padding: 14px 14px 2px; }
+  .axd-profilebar { padding: 12px 14px 8px; }
+}

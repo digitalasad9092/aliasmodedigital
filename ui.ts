@@ -63,7 +63,7 @@ import {
 import { decodePortableProfile } from "./portable-profile.ts";
 import { isSafeProfileId, PROFILE_ID_ERROR } from "./profile-id.ts";
 import { normalizeProxySpec, proxyHostPort, proxyLegacyString, type ProxyInput } from "./proxy.ts";
-import { convertMobilePersonaToDesktop, editedProfileHardware, hostPlatformOs, isMobileUserAgent } from "./fingerprint.ts";
+import { convertMobilePersonaToDesktop, editedProfileHardware, hostPlatformOs, isMobileUserAgent, platformFromUA } from "./fingerprint.ts";
 import { setFirefoxScreen, syncFirefoxTimezone } from "./firefox-config.ts";
 import { join, resolve, dirname } from "node:path";
 import { readdirSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -104,6 +104,13 @@ export interface UiProfile {
   seeded: boolean;
   screen: string;
   mobilePersona?: boolean;
+  /**
+   * Device OS the profile presents: "windows" | "macos" | "linux" from the
+   * stored platform (or desktop UA), "android" | "ios" for an imported
+   * mobile persona. "" when neither source says — the dashboard shows a
+   * dash rather than guessing. The raw UA itself is never exposed.
+   */
+  deviceOs: string;
   /** Whether a 2FA secret is stored (drives the row's authenticator button). */
   has2fa: boolean;
   /** Store serial (SQLite rowid) — the roster's default "No." for this profile. */
@@ -184,6 +191,9 @@ export function listUiProfiles(store: ProfileStore): UiProfile[] {
       lastOpenAt: meta.get(p.id)?.lastOpenAt ?? 0,
       customNo: p.customNo ?? "",
       mobilePersona: isMobileUserAgent(p.ua),
+      deviceOs: /\bandroid\b/i.test(p.ua) ? "android"
+        : /\b(?:iphone|ipad|ipod)\b/i.test(p.ua) ? "ios"
+        : p.platformOs || platformFromUA(p.ua) || "",
       running: !!l,
       ...(l && launchIdentityChanged(p, l) ? { restartPending: true } : {}),
       ...(pendingCookies.get(p.id) ? { pendingCookieCount: pendingCookies.get(p.id) } : {}),

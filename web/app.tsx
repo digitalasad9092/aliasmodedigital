@@ -27,6 +27,7 @@ import { AccessDialog, TeamSettings } from "./team-access.tsx";
 import { localeTimezoneMismatch } from "../profile-locale.ts";
 import { folderTree, folderScope, type FolderInfo } from "../folders.ts";
 import { THEME_KEY, readThemeChoice, themeCookie, type ThemeChoice } from "./theme.ts";
+import { dashboardStats, deviceOsLabel, matchesDeviceFilter, type DeviceFilter } from "./dashboard-stats.ts";
 import {
   type UiProfile,
   type HealthSource,
@@ -199,12 +200,15 @@ const MAX_CUSTOM_NO = 12;
  * Only the checkbox column is fixed; everything else can be hidden.
  */
 const COLUMNS = [
-  { key: "no", label: "No.", sort: true, width: 84 },
-  { key: "name", label: "Name", sort: true, width: 220 },
-  { key: "group", label: "Group", sort: true, width: 168 },
-  { key: "platform", label: "Platform", sort: true, width: 128 },
-  { key: "tags", label: "Tags", sort: false, width: 140 },
-  { key: "proxy", label: "Proxy", sort: true, width: 160 },
+  { key: "no", label: "No.", sort: true, width: 72 },
+  { key: "name", label: "Name", sort: true, width: 210 },
+  { key: "group", label: "Group", sort: true, width: 150 },
+  { key: "browser", label: "Browser", sort: true, width: 150 },
+  { key: "device", label: "Device", sort: true, width: 104 },
+  { key: "platform", label: "Platform", sort: true, width: 118 },
+  { key: "tags", label: "Tags", sort: false, width: 130 },
+  { key: "proxy", label: "Proxy", sort: true, width: 150 },
+  { key: "status", label: "Status", sort: true, width: 104 },
   /* Edit, 2FA, Bring to front and a fixed "…" menu sit beside Open/Close — no hover reveal. */
   { key: "action", label: "Action", sort: false, width: 190 },
 ] as const;
@@ -416,6 +420,8 @@ const ICONS = {
   agent: <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>,
   services: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.4 9.1a2.7 2.7 0 015.3.7c0 1.8-2.7 2.2-2.7 3.7" /><path d="M12 16.8v.3" /></>,
+  home: <><path d="M4 11l8-7 8 7" /><path d="M6 9.5V20h12V9.5" /><path d="M10 20v-5h4v5" /></>,
+  smartphone: <><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></>,
 } as const;
 
 type IconName = keyof typeof ICONS;
@@ -1376,6 +1382,11 @@ function App() {
   const [showDiag, setShowDiag] = useState(false);
   const [q, setQ] = useState("");
   const [group, setGroup] = useState("all");
+  /* AXD dashboard (Phase 2): the home screen shows the hero + real-data stat
+     cards above the same roster; "All profiles" is the plain roster. The
+     device tabs filter that roster by desktop/mobile device. */
+  const [dashboardHome, setDashboardHome] = useState(true);
+  const [deviceFilter, setDeviceFilter] = useState<DeviceFilter>("all");
   const [profilePage, setProfilePage] = useState(0);
   const [pageSize, setPageSize] = useState(readPageSize);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "no", dir: 1 });
@@ -2380,7 +2391,8 @@ function App() {
   const sharedProfiles = useMemo(() => isCloudMode
     ? profiles.filter((profile) => !folders.some((folder) => folder.name === profile.group)) : [], [isCloudMode, profiles, folders]);
   const breadcrumb = tree.find((folder) => folder.name === group);
-  const selectFolder = (name: string) => { setSharedOnly(false); setGroup(name); setView("profiles"); };
+  const selectFolder = (name: string) => { setSharedOnly(false); setGroup(name); setDashboardHome(false); setView("profiles"); };
+  const openDashboard = () => { setSharedOnly(false); setGroup("all"); setDeviceFilter("all"); setDashboardHome(true); setView("profiles"); };
   const folderLabel = (name: string) => folders.find((folder) => folder.name === name)?.label ?? name;
 
   /**
@@ -2398,6 +2410,8 @@ function App() {
       case "no": return Number(numbering.get(p.id)?.value ?? 0);
       case "name": return p.name.toLowerCase();
       case "group": return p.group.toLowerCase();
+      case "browser": return browserLabel(p.engine, p.chromiumRuntime).toLowerCase();
+      case "device": return deviceOsLabel(p).toLowerCase();
       case "platform": return p.platform.toLowerCase();
       case "proxy": return (p.proxy ?? "").toLowerCase();
       case "status": return p.running ? 0 : 1;
@@ -2408,6 +2422,7 @@ function App() {
   const filtered = useMemo(() => {
     const matched = profiles.filter((p) => {
       if (sharedOnly ? !sharedProfiles.includes(p) : group !== "all" && !selectedScope.has(p.group)) return false;
+      if (!matchesDeviceFilter(p, deviceFilter)) return false;
       if (q) {
         const needle = q.toLowerCase();
         const no = numbering.get(p.id)?.value ?? "";
@@ -2428,12 +2443,12 @@ function App() {
       if (left > right) return sort.dir;
       return a.id.localeCompare(b.id);
     });
-  }, [profiles, group, sharedOnly, sharedProfiles, selectedScope, q, sort, numbering]);
+  }, [profiles, group, sharedOnly, sharedProfiles, selectedScope, deviceFilter, q, sort, numbering]);
 
   const profilePageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const visibleProfilePage = Math.min(profilePage, profilePageCount - 1);
   const visibleProfiles = filtered.slice(visibleProfilePage * pageSize, (visibleProfilePage + 1) * pageSize);
-  useEffect(() => setProfilePage(0), [q, group, sharedOnly, pageSize]);
+  useEffect(() => setProfilePage(0), [q, group, sharedOnly, deviceFilter, pageSize]);
 
   const editSerial = editId ? profiles.find((profile) => profile.id === editId)?.serial ?? null : null;
   const editRunning = editId ? profiles.find((profile) => profile.id === editId)?.running === true : false;
@@ -2495,6 +2510,8 @@ function App() {
   const runningCount = profiles.filter((p) => p.running).length;
   const selectedMobileCount = profiles.filter((p) => selected.has(p.id) && p.mobilePersona).length;
   const existingGroups = groups.slice(1); // drop the "all" pseudo-group
+  /* Dashboard stat cards: real counts from the loaded roster only. */
+  const axdStats = dashboardStats(profiles, existingGroups.length);
   const editableGroups = isCloudMode
     ? existingGroups.filter((name) => team?.folders.some((folder) => folder.name === name && folder.permission === "edit" && !folder.archivedAt))
     : existingGroups;
@@ -3718,6 +3735,7 @@ function App() {
           <div className="brand"><span className="axd-wordmark">AXD</span>AXD Browser</div>
           {appVersion && <span className="appversion" title={appVersion}>{appVersion}</span>}
         </div>
+        <p className="brand-tagline navlabel">{t("by Asad X Digital")}</p>
         <div className="newrow">
           <button className="btn primary newbtn" data-tip={t("New profile")} title={t("New profile")} disabled={!canEditCloud} onClick={openCreate}>
             <Icon name="plus" /><span className="navlabel">{t("New Profile")}</span>
@@ -3735,7 +3753,16 @@ function App() {
         <nav className="sidenav" aria-label={t("Sections")}>
           <button
             type="button"
-            className={`navitem${view === "profiles" && group === "all" && !sharedOnly ? " active" : ""}`}
+            className={`navitem${view === "profiles" && dashboardHome && !sharedOnly ? " active" : ""}`}
+            data-tip={t("Dashboard")}
+            title={t("Dashboard")}
+            onClick={openDashboard}
+          >
+            <Icon name="home" /><span className="navlabel">{t("Dashboard")}</span>
+          </button>
+          <button
+            type="button"
+            className={`navitem${view === "profiles" && !dashboardHome && group === "all" && !sharedOnly ? " active" : ""}`}
             data-tip={t("All profiles")}
             title={t("All profiles")}
             onClick={() => selectFolder("all")}
@@ -3746,7 +3773,7 @@ function App() {
           <button type="button" className={`navitem${view === "agent" ? " active" : ""}`} data-tip={t("Agent")} title={t("Agent")} onClick={() => setView("agent")}>
             <Icon name="agent" /><span className="navlabel">{t("Agent")}</span>
           </button>
-          {isCloudMode && sharedProfiles.length > 0 && <button type="button" className={`navitem${view === "profiles" && sharedOnly ? " active" : ""}`} title={t("Shared with me")} onClick={() => { setGroup("all"); setSharedOnly(true); setView("profiles"); }}>
+          {isCloudMode && sharedProfiles.length > 0 && <button type="button" className={`navitem${view === "profiles" && sharedOnly ? " active" : ""}`} title={t("Shared with me")} onClick={() => { setGroup("all"); setSharedOnly(true); setDashboardHome(false); setView("profiles"); }}>
             <Icon name="user" /><span className="navlabel">{t("Shared with me")}</span><span className="cnt">{sharedProfiles.length}</span>
           </button>}
           {!appMode?.legacyRemote && <>
@@ -3953,7 +3980,7 @@ function App() {
                 </KeyedFragment>
               ))}
           </nav>
-        ) : <h1>{t(PAGE_TITLES[view])}</h1>}
+        ) : <h1>{view === "profiles" && dashboardHome ? t("Dashboard") : t(PAGE_TITLES[view])}</h1>}
         {/* The Agent page puts the open chat's title here. */}
         {view === "agent" && <span id="agent-head-slot" className="head-slot" />}
         {view === "profiles" && loaded && (
@@ -4125,6 +4152,84 @@ function App() {
         onSupport={() => { supportPrompt.hide(); setSupportSource("prompt-card"); }} onSnooze={supportPrompt.snooze} />}
       {view === "profiles" ? (
       <div className="workspace">
+        {dashboardHome && !sharedOnly && (
+          <section className="axd-dashboard" aria-label={t("Dashboard")}>
+            <div className="axd-hero">
+              <div className="axd-hero-copy">
+                <span className="axd-eyebrow">{t("Next Gen Browser Management")}</span>
+                <h2>AXD Browser</h2>
+                <p className="axd-tagline">{t("Your Digital World. Your Control.")}</p>
+                <p className="axd-hero-sub">{t("Manage multiple profiles, test across devices, and automate your workflow with ease.")}</p>
+                <div className="axd-hero-actions">
+                  <button className="btn primary" disabled={!canEditCloud} onClick={openCreate}>
+                    <Icon name="plus" className="sm" />{t("Create New Profile")}
+                  </button>
+                  <button className="btn" disabled={!canEditCloud} onClick={openBulk}>
+                    <Icon name="fileImport" className="sm" />{t("Import profiles")}
+                  </button>
+                </div>
+              </div>
+              <div className="axd-hero-mark" aria-hidden="true"><span className="axd-wordmark">AXD</span></div>
+            </div>
+            {/* Real local counts only — the reference design's revenue, active
+                users and subscription cards have no data source yet (Phases
+                6-8), so they are replaced with truthful local status. */}
+            <div className="axd-stats">
+              <div className="axd-stat">
+                <span className="axd-stat-icon"><Icon name="profiles" /></span>
+                <span className="axd-stat-body"><small>{t("Total Profiles")}</small><b>{axdStats.total.toLocaleString()}</b>
+                <span>{t("{desktop} desktop · {mobile} mobile", { desktop: axdStats.desktop, mobile: axdStats.mobile })}</span></span>
+              </div>
+              <div className="axd-stat">
+                <span className="axd-stat-icon"><Icon name="play" /></span>
+                <span className="axd-stat-body"><small>{t("Running Now")}</small><b>{axdStats.running.toLocaleString()}</b>
+                <span>{t("browsers open on this device")}</span></span>
+              </div>
+              <div className="axd-stat">
+                <span className="axd-stat-icon"><Icon name="folder" /></span>
+                <span className="axd-stat-body"><small>{isCloudMode ? t("Folders") : t("Groups")}</small><b>{axdStats.groups.toLocaleString()}</b>
+                <span>{t("{chromium} Chromium · {firefox} Firefox", { chromium: axdStats.chromium, firefox: axdStats.firefox })}</span></span>
+              </div>
+              <div className="axd-stat">
+                <span className="axd-stat-icon"><Icon name="activity" /></span>
+                <span className="axd-stat-body"><small>{t("With Proxy")}</small><b>{axdStats.withProxy.toLocaleString()}</b>
+                <span>{t("{count} without a proxy", { count: axdStats.withoutProxy })}</span></span>
+              </div>
+              <div className="axd-stat">
+                <span className="axd-stat-icon"><Icon name="lock" /></span>
+                <span className="axd-stat-body"><small>{t("Workspace")}</small><b>{isCloudMode ? t("Cloud") : t("Local")}</b>
+                <span>{isCloudMode ? t("AliasMode Cloud account") : t("profiles stay on this computer")}</span></span>
+              </div>
+            </div>
+          </section>
+        )}
+        <div className="axd-profilebar">
+          <div className="axd-profilebar-title">
+            <strong>{t("Profile Management")}</strong>
+            <span>{t("Manage all your browser profiles in one place.")}</span>
+          </div>
+          <div className="axd-device-tabs" role="tablist" aria-label={t("Device filter")}>
+            <button type="button" role="tab" aria-selected={deviceFilter === "all"}
+              className={`axd-device-tab${deviceFilter === "all" ? " active" : ""}`}
+              onClick={() => setDeviceFilter("all")}>
+              <Icon name="profiles" className="sm" />{t("All")} ({axdStats.total.toLocaleString()})
+            </button>
+            <button type="button" role="tab" aria-selected={deviceFilter === "desktop"}
+              className={`axd-device-tab${deviceFilter === "desktop" ? " active" : ""}`}
+              onClick={() => setDeviceFilter("desktop")}>
+              <Icon name="laptop" className="sm" />{t("Desktop")} ({axdStats.desktop.toLocaleString()})
+            </button>
+            <button type="button" role="tab" aria-selected={deviceFilter === "mobile"}
+              className={`axd-device-tab${deviceFilter === "mobile" ? " active" : ""}`}
+              onClick={() => setDeviceFilter("mobile")}>
+              <Icon name="smartphone" className="sm" />{t("Mobile")} ({axdStats.mobile.toLocaleString()})
+            </button>
+          </div>
+          <span className="spacer" />
+          <button className="btn primary" disabled={!canEditCloud} onClick={openCreate}>
+            <Icon name="plus" className="sm" />{t("Create Profile")}
+          </button>
+        </div>
         {showImportOffer && profilesWithoutProxy > 0 && (
           <div className="import-offer">
             <ProxyProviderOffer placement="import-no-proxy" missing={profilesWithoutProxy} />
@@ -4368,6 +4473,22 @@ function App() {
                       {p.group ? <FolderPath name={p.group} /> : <span className="muted">—</span>}
                     </td>
                   )}
+                  {columnVisible("browser") && (
+                    <td className="col-browser" title={browserLabel(p.engine, p.chromiumRuntime)}>
+                      <span className="browser-cell">
+                        <svg className="engine-mark" viewBox="0 0 24 24" role="img" aria-label={browserLabel(p.engine, p.chromiumRuntime)}><path d={ENGINE_MARKS[p.engine]} /></svg>
+                        {browserLabel(p.engine, p.chromiumRuntime)}
+                      </span>
+                    </td>
+                  )}
+                  {columnVisible("device") && (
+                    <td className="col-device" title={deviceOsLabel(p)}>
+                      <span className="device-cell">
+                        <Icon name={p.mobilePersona || p.deviceOs === "android" || p.deviceOs === "ios" ? "smartphone" : "laptop"} className="sm" />
+                        {deviceOsLabel(p)}
+                      </span>
+                    </td>
+                  )}
                   {columnVisible("platform") && <td className="col-platform"><PlatformPill platform={p.platform} /></td>}
                   {columnVisible("tags") && (
                     <td className="col-tags" title={p.tags?.length ? p.tags.join(", ") : "No tags"}>
@@ -4383,6 +4504,15 @@ function App() {
                             title={t("This proxy failed its last check. Open the proxy list.")} onClick={(event) => { event.stopPropagation(); showProxyProblems(); }}>
                             {proxyHealth[p.id]!.status === "failed" ? t("Dead") : t("Unstable")}</button>}<ProxyText value={p.proxy} /></>
                           : <span className="muted">—</span>}
+                    </td>
+                  )}
+                  {columnVisible("status") && (
+                    <td className="col-status">
+                      {p.running
+                        ? <span className="status-pill running"><StatusDot running />{t("Running")}</span>
+                        : p.lockedBy
+                          ? <span className="status-pill locked"><Icon name="lock" className="sm" />{t("In use")}</span>
+                          : <span className="status-pill ready">{t("Ready")}</span>}
                     </td>
                   )}
                   {columnVisible("action") && (
@@ -4526,7 +4656,7 @@ function App() {
                         <>
                           <b>{t("No matches")}</b>
                           <p>{t("No profiles match the current filters.")}</p>
-                          <button className="btn" onClick={() => { setQ(""); setGroup("all"); }}>{t("Clear filters")}</button>
+                          <button className="btn" onClick={() => { setQ(""); setGroup("all"); setDeviceFilter("all"); }}>{t("Clear filters")}</button>
                         </>
                       )}
                     </div>
