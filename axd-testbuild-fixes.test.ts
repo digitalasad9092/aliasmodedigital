@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyDevicePreset } from "./device-presets.ts";
 import { deriveFingerprintFlags } from "./fingerprint.ts";
-import { AXD_ICON_FILES, writeAxdIcons } from "./scripts/axd-icons.ts";
+import { AXD_ICON_FILES, AXD_INSTALLER_IMAGES, writeAxdIcons } from "./scripts/axd-icons.ts";
 import { mkdtempSync, readFileSync as read } from "node:fs";
 import { tmpdir } from "node:os";
 
@@ -77,5 +77,42 @@ describe("AXD test-build fixes (2026-12-26 Windows install feedback)", () => {
     const css = readRepo("web/styles.css");
     expect(css).toContain(".axd-wizard-modal { max-width: 700px; }");
     expect(css).toContain("@media (max-width: 720px)");
+  });
+
+  test("NSIS installer bitmaps fit their slots with safe text margins", () => {
+    // Regression: the header bitmap clipped "AXD Browser" to "AXD Browse"
+    // at the right edge of the 150x57 MUI header slot.
+    const inspect = (base64: string) => {
+      const bmp = Buffer.from(base64, "base64");
+      expect(bmp.subarray(0, 2).toString()).toBe("BM");
+      const dataOffset = bmp.readUInt32LE(10);
+      const width = bmp.readInt32LE(18);
+      const height = Math.abs(bmp.readInt32LE(22));
+      expect(bmp.readUInt16LE(28)).toBe(24); // 24bpp
+      const rowBytes = Math.ceil((width * 3) / 4) * 4;
+      let minBrightX = width;
+      let maxBrightX = -1;
+      let bright = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = dataOffset + y * rowBytes + x * 3;
+          if (bmp[i] + bmp[i + 1] + bmp[i + 2] > 420) {
+            bright++;
+            if (x < minBrightX) minBrightX = x;
+            if (x > maxBrightX) maxBrightX = x;
+          }
+        }
+      }
+      return { width, height, bright, minBrightX, maxBrightX };
+    };
+    const header = inspect(AXD_INSTALLER_IMAGES["header.bmp"]);
+    expect([header.width, header.height]).toEqual([150, 57]);
+    expect(header.bright).toBeGreaterThan(500);
+    expect(header.width - 1 - header.maxBrightX).toBeGreaterThanOrEqual(6);
+    const sidebar = inspect(AXD_INSTALLER_IMAGES["sidebar.bmp"]);
+    expect([sidebar.width, sidebar.height]).toEqual([164, 314]);
+    expect(sidebar.bright).toBeGreaterThan(2000);
+    expect(sidebar.minBrightX).toBeGreaterThanOrEqual(10);
+    expect(sidebar.width - 1 - sidebar.maxBrightX).toBeGreaterThanOrEqual(10);
   });
 });
