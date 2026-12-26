@@ -9,24 +9,11 @@ const styles = readFileSync(join(import.meta.dir, "web", "styles.css"), "utf8").
 const logo = readFileSync(join(import.meta.dir, "web", "alias-loop.svg"), "utf8").replaceAll("\r\n", "\n");
 const notice = readFileSync(join(import.meta.dir, "NOTICE"), "utf8");
 
-test("dashboard renders the approved Alias Loop logo and it survives dark mode", () => {
-  // The mark is inlined so the dark arm can ride currentColor: the packaged
-  // SVG's #111827 stroke is invisible on a dark surface.
-  expect(app).toContain("function AliasLoop(");
-  expect(app).toContain('stroke="currentColor"');
-  expect(app).toContain('<div className="brand"><AliasLoop />AliasMode</div>');
-  expect(app).toContain('<div className="onboarding-brand"><AliasLoop />AliasMode');
-  expect(styles).toContain(".alias-loop .loop-accent { stroke: var(--accent); }");
-  expect(styles).not.toContain(".brand::before");
-  // Both marks draw the same approved paths as the packaged asset.
-  const paths = [
-    'd="M152 96H320C380 96 416 136 416 196V316C416 376 376 416 316 416H196C136 416 96 376 96 316V288"',
-    'd="M96 288C96 240 136 208 184 208H280"',
-  ];
-  for (const path of paths) {
-    expect(app).toContain(path);
-    expect(logo).toContain(path);
-  }
+test("dashboard renders the AXD Browser wordmark branding", () => {
+  expect(app).toContain('<div className="brand"><span className="axd-wordmark">AXD</span>AXD Browser</div>');
+  expect(app).toContain('<span className="axd-wordmark">AXD</span> AXD Browser <span>by Asad X Digital</span>');
+  expect(app).toContain('<p className="footer-mark" aria-hidden="true">AXD Browser</p>');
+  expect(styles).toContain(".axd-wordmark");
 });
 
 test("dashboard exposes account settings and confirms mode switching", () => {
@@ -44,51 +31,14 @@ test("dashboard offers HTTPS proxies in both profile forms", () => {
   expect(app.match(/<option value="https">https<\/option>/g)).toHaveLength(2);
 });
 
-test("dashboard shows curated desktop update notes and live progress", () => {
-  expect(app).toContain('import { Channel } from "@tauri-apps/api/core"');
-  expect(app).toContain('type DesktopUpdateStatus =');
-  expect(app).toContain('invoke("check_for_updates")');
-  expect(app).toContain('invoke("update_now", { onProgress })');
-  expect(app).toContain('message.phase === "ready"');
-  expect(app).toContain('{ ...status, version: message.version, highlights: message.highlights }');
-  expect(app).not.toContain('invoke("check_for_updates",');
-  expect(app).toContain("desktopUpdateCheckStarted.current = true");
-  expect(app).toContain("AliasMode checks for updates when it starts.");
-  expect(app).toContain('className="update-highlights"');
-  expect(app).toContain('<summary>What’s new in {version}</summary>');
-  expect(app).toContain('<progress max={100} value={percent ?? undefined}');
-  expect(app).toContain("Preparing update…");
-  expect(app).toContain("Downloading update…");
-  expect(app).toContain("Verifying update…");
-  expect(app).toContain("Saving and closing browsers…");
-  expect(app).toContain("Installing and restarting…");
-  expect(app).toContain('{desktopUpdateErr && <span className="modal-err" role="alert">{t(desktopUpdateErr)}</span>}');
-  expect(app).toContain('progress.phase === "reconnecting"');
-  expect(app).toContain("Connection lost. Reconnecting…");
-  expect(app).toContain('t("{downloaded} of {total} MB"');
-  expect(app).toContain('disabled={modeBusy || desktopUpdateInstalling}');
-  expect(app).toContain('className="update-banner"');
-  expect(styles).toContain(".update-banner");
-  expect(styles).toContain(".update-highlights");
-  expect(styles).toContain(".update-progress progress");
-  expect(styles).toContain("accent-color: var(--accent)");
-});
-
-test("dashboard shows the durable result in its banner and Updates panel", () => {
-  expect(app).toContain('parseDesktopUpdateResult');
-  expect(app).toContain('invoke("last_update_result")');
-  expect(app).toContain('const result = parseDesktopUpdateResult(value);');
-  expect(app).toContain('setDesktopUpdateResult(result);');
-  // The shell returns the last result at every start; a success banner shows at its version's first start only.
-  expect(app).toContain('setDesktopUpdateResultDismissed(updateSuccessAlreadyShown(result, readPref(UPDATE_SUCCESS_SHOWN_KEY)));');
-  expect(app).toContain('className={`update-banner update-result ${desktopUpdateResultSummary.tone}`}');
-  expect(app).toContain('aria-label={t("Dismiss last update result")}');
-  expect(app).toContain('className={`update-last-result ${desktopUpdateResultSummary.tone}`}');
-  expect(app).toContain('{desktopUpdateResultSummary.title}');
-  expect(app).toContain('{desktopUpdateResultSummary.detail}');
-  expect(styles).toContain('.update-banner.update-result.success');
-  expect(styles).toContain('.update-last-result.warning');
-  expect(styles).toContain('.update-last-result.error');
+test("dashboard has no in-app updater (AXD Phase 1 removed it)", () => {
+  expect(app).not.toContain('invoke("check_for_updates")');
+  expect(app).not.toContain('invoke("update_now"');
+  expect(app).not.toContain('invoke("last_update_result")');
+  expect(app).not.toContain("desktopUpdate");
+  expect(app).not.toContain("Check for updates");
+  expect(app).toContain('t("About AXD Browser")');
+  expect(app).toContain('t("Installed version")');
 });
 
 test("dashboard warns about low disk space without blocking anything", () => {
@@ -957,7 +907,7 @@ test("the second accent marks identity, and the credit matches the website", () 
   expect(app).not.toContain('className="watermark" href="https://aliasmode.com/"');
   expect(styles).toContain(".help-menu .pop-credit");
   // The site paints its footer wordmark as a clipped gradient, not flat text.
-  expect(app).toContain('<p className="footer-mark" aria-hidden="true">AliasMode</p>');
+  expect(app).toContain('<p className="footer-mark" aria-hidden="true">AXD Browser</p>');
   expect(styles).toContain("-webkit-background-clip: text; background-clip: text; color: transparent;");
   // It is decoration, not a control: it must not survive into the icon rail.
   expect(styles).toContain(".sidebar.collapsed .footer-mark { display: none; }");
@@ -1096,13 +1046,6 @@ test("Settings carries the Remote MCP connector card in Cloud mode", () => {
   expect(app).toContain("prepareRemoteMcpForAccountExit");
   expect(app).toContain("deleteDesktopRemoteMcpCredential");
   expect(styles).toContain(".remote-mcp-value");
-});
-
-test("the update banner shows release highlights and native install progress", () => {
-  expect(app).toContain("<UpdateHighlights version={desktopUpdate.version} highlights={desktopUpdate.highlights} />");
-  expect(app).toContain("function DesktopUpdateProgressView(");
-  expect(app).toContain('invoke("update_now", { onProgress })');
-  expect(styles).toContain(".update-progress progress");
 });
 
 test("a profile with a session Cloud refused offers restoring it before opening", () => {

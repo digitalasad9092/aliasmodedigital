@@ -1,4 +1,3 @@
-import { Channel } from "@tauri-apps/api/core";
 // Bun 1.2.21 bundles a named `Fragment` import next to `<>` into an undefined `FragmentN` (blank page in
 // the installed app), so the keyed fragment uses another name.
 import { type CSSProperties, Fragment as KeyedFragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -28,13 +27,6 @@ import { AccessDialog, TeamSettings } from "./team-access.tsx";
 import { localeTimezoneMismatch } from "../profile-locale.ts";
 import { folderTree, folderScope, type FolderInfo } from "../folders.ts";
 import { THEME_KEY, readThemeChoice, themeCookie, type ThemeChoice } from "./theme.ts";
-import {
-  describeDesktopUpdateResult,
-  parseDesktopUpdateResult,
-  UPDATE_SUCCESS_SHOWN_KEY,
-  updateSuccessAlreadyShown,
-  type DesktopUpdateResult,
-} from "./desktop-update-result.ts";
 import {
   type UiProfile,
   type HealthSource,
@@ -738,9 +730,9 @@ function ModeSwitchConfirmation({
           <p>
             {toLocal
               ? "Cloud profiles will not appear until you switch back. Local mode does not contact AliasMode Cloud."
-              : "Your Local profiles stay on this computer. AliasMode does not upload them to Cloud automatically."}
+              : "Your Local profiles stay on this computer. AXD Browser does not upload them to Cloud automatically."}
           </p>
-          <p className="hint">AliasMode saves and closes active browsers, then restarts automatically.</p>
+          <p className="hint">AXD Browser saves and closes active browsers, then restarts automatically.</p>
           {error && <div className="modal-err" role="alert">{error}</div>}
         </div>
         <div className="modal-foot">
@@ -1094,15 +1086,6 @@ function FingerprintSettings({
 }
 
 type DesktopInvoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
-type DesktopUpdateStatus =
-  | { state: "upToDate"; currentVersion: string }
-  | { state: "available"; currentVersion: string; version: string; highlights: string[] };
-type DesktopUpdateProgress =
-  | { phase: "preparing" | "reconnecting" | "verifying" | "closingBrowsers" | "installing" }
-  | { phase: "downloading"; percent: number | null; downloadedBytes: number; totalBytes: number | null };
-type DesktopUpdateMessage =
-  | DesktopUpdateProgress
-  | { phase: "ready"; version: string; highlights: string[] };
 type SavedSessionPhase = "restoring" | "manual-signin" | "retryable-failure";
 type RemoteMcpCredential =
   | { version: 1; state: "active"; connectorId: string; deviceId: string; token: string }
@@ -1157,66 +1140,6 @@ async function deleteDesktopRemoteMcpCredential(): Promise<void> {
   if (invoke) await invoke("credential_delete", { key: "remote_mcp_connector" });
 }
 
-function isUpdateHighlights(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length <= 3 && value.every((highlight) => typeof highlight === "string");
-}
-
-function parseDesktopUpdateStatus(value: unknown): DesktopUpdateStatus {
-  if (!value || typeof value !== "object") throw new Error("AliasMode returned an invalid update status.");
-  const status = value as Record<string, unknown>;
-  if (status.state === "upToDate" && typeof status.currentVersion === "string") {
-    return { state: "upToDate", currentVersion: status.currentVersion };
-  }
-  if (
-    status.state === "available" &&
-    typeof status.currentVersion === "string" &&
-    typeof status.version === "string" &&
-    isUpdateHighlights(status.highlights)
-  ) {
-    return {
-      state: "available",
-      currentVersion: status.currentVersion,
-      version: status.version,
-      highlights: status.highlights,
-    };
-  }
-  throw new Error("AliasMode returned an invalid update status.");
-}
-
-function parseDesktopUpdateMessage(value: unknown): DesktopUpdateMessage {
-  if (!value || typeof value !== "object") throw new Error("AliasMode returned invalid update progress.");
-  const progress = value as Record<string, unknown>;
-  if (progress.phase === "ready" && typeof progress.version === "string" && isUpdateHighlights(progress.highlights)) {
-    return { phase: "ready", version: progress.version, highlights: progress.highlights };
-  }
-  if (
-    progress.phase === "preparing" ||
-    progress.phase === "reconnecting" ||
-    progress.phase === "verifying" ||
-    progress.phase === "closingBrowsers" ||
-    progress.phase === "installing"
-  ) {
-    return { phase: progress.phase };
-  }
-  const isByteCount = (value: unknown): value is number =>
-    typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-  if (
-    progress.phase === "downloading" &&
-    (progress.percent === null ||
-      (typeof progress.percent === "number" && Number.isInteger(progress.percent) && progress.percent >= 0 && progress.percent <= 100)) &&
-    isByteCount(progress.downloadedBytes) &&
-    (progress.totalBytes === null || isByteCount(progress.totalBytes))
-  ) {
-    return {
-      phase: "downloading",
-      percent: progress.percent as number | null,
-      downloadedBytes: progress.downloadedBytes,
-      totalBytes: progress.totalBytes as number | null,
-    };
-  }
-  throw new Error("AliasMode returned invalid update progress.");
-}
-
 function desktopInvoke(): DesktopInvoke | undefined {
   return (window as any).__TAURI_INTERNALS__?.invoke as DesktopInvoke | undefined;
 }
@@ -1229,47 +1152,6 @@ async function bringToFront(id: string) {
     await desktopInvoke()?.("raise_window", { pid: result.browserPid }).catch(() => {});
   }
   return result;
-}
-
-function UpdateHighlights({ version, highlights }: { version: string; highlights: string[] }) {
-  if (highlights.length === 0) return null;
-  return (
-    <details className="update-highlights">
-      <summary>What’s new in {version}</summary>
-      <ul>{highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}</ul>
-    </details>
-  );
-}
-
-function DesktopUpdateProgressView({ progress }: { progress: DesktopUpdateProgress }) {
-  const { t } = useTranslation();
-  const percent = progress.phase === "downloading" ? progress.percent : null;
-  const label = progress.phase === "preparing"
-    ? t("Preparing update…")
-    : progress.phase === "downloading"
-      ? percent === null ? t("Downloading update…") : t("Downloading update… {percent}%", { percent: String(percent) })
-      : progress.phase === "reconnecting"
-        ? t("Connection lost. Reconnecting…")
-        : progress.phase === "verifying"
-          ? t("Verifying update…")
-          : progress.phase === "closingBrowsers"
-            ? t("Saving and closing browsers…")
-            : t("Installing and restarting…");
-  // Megabytes received, so a slow download still shows movement between percent steps.
-  const size = progress.phase !== "downloading"
-    ? null
-    : progress.totalBytes === null
-      ? t("{downloaded} MB", { downloaded: String(Math.floor(progress.downloadedBytes / 1e6)) })
-      : t("{downloaded} of {total} MB", {
-        downloaded: String(Math.floor(progress.downloadedBytes / 1e6)),
-        total: String(Math.ceil(progress.totalBytes / 1e6)),
-      });
-  return (
-    <div className="update-progress" role="status">
-      <span>{size ? `${label} ${size}` : label}</span>
-      <progress max={100} value={percent ?? undefined} aria-label="Update progress" />
-    </div>
-  );
 }
 
 /** Percent of the bytes these browser downloads have received. */
@@ -1484,13 +1366,6 @@ function App() {
   const [teamErr, setTeamErr] = useState<string | null>(null);
   const [healthSources, setHealthSources] = useState<HealthSource[]>([]);
   const [appVersion, setAppVersion] = useState("");
-  const [desktopUpdate, setDesktopUpdate] = useState<DesktopUpdateStatus | null>(null);
-  const [desktopUpdateResult, setDesktopUpdateResult] = useState<DesktopUpdateResult | null>(null);
-  const [desktopUpdateResultDismissed, setDesktopUpdateResultDismissed] = useState(false);
-  const [desktopUpdateChecking, setDesktopUpdateChecking] = useState(false);
-  const [desktopUpdateInstalling, setDesktopUpdateInstalling] = useState(false);
-  const [desktopUpdateProgress, setDesktopUpdateProgress] = useState<DesktopUpdateProgress | null>(null);
-  const [desktopUpdateErr, setDesktopUpdateErr] = useState<string | null>(null);
   const [closeToTray, setCloseToTray] = useState<"ask" | "tray" | "quit" | null>(null);
   const [logDir, setLogDir] = useState<string | undefined>(undefined);
   const [diskSpace, setDiskSpace] = useState<DiskSpace | null>(null);
@@ -1623,7 +1498,6 @@ function App() {
   const [runtimeReadinessAttempt, setRuntimeReadinessAttempt] = useState(0);
   const restoreInFlight = useRef(false);
   const savedSessionRestoreEnabled = useRef(true);
-  const desktopUpdateCheckStarted = useRef(false);
   const isCloudMode = appMode?.mode === "cloud";
   // Profiles that need a proxy. Local mode only: a Cloud profile shows no
   // proxy until its encrypted payload is fetched, so the count would be wrong.
@@ -1804,15 +1678,6 @@ function App() {
     try { setTeam(await fetchCloudTeam()); }
     catch (error) { setTeamErr(error instanceof Error ? error.message : String(error)); }
     finally { setTeamBusy(false); }
-  };
-
-  const checkDesktopUpdate = async (manual: boolean) => {
-    // Updates are disabled in this custom build.
-    if (manual) setDesktopUpdateErr("Updates are disabled in this build.");
-  };
-  const installDesktopUpdate = async () => {
-    // Updates are disabled in this custom build.
-    setDesktopUpdateErr("Updates are disabled in this build.");
   };
 
   const provisionRemoteMcp = async (): Promise<RemoteMcpSettings> => {
@@ -2306,31 +2171,6 @@ function App() {
   };
 
   useEffect(() => {
-    const invoke = desktopInvoke();
-    if (!invoke) return;
-    let active = true;
-    void invoke("last_update_result")
-      .then((value) => {
-        if (!active) return;
-        const result = parseDesktopUpdateResult(value);
-        setDesktopUpdateResult(result);
-        // A successful update shows at the first start of its version only (a cookie outlives restarts).
-        setDesktopUpdateResultDismissed(updateSuccessAlreadyShown(result, readPref(UPDATE_SUCCESS_SHOWN_KEY)));
-        if (result?.state === "succeeded") writePref(UPDATE_SUCCESS_SHOWN_KEY, result.version);
-      })
-      .catch((error) => {
-        if (active) setDesktopUpdateErr(error instanceof Error ? error.message : String(error));
-      });
-    return () => { active = false; };
-  }, []);
-
-  // A newly installed version is a success moment for the support prompt card, once the supporter record is known.
-  const supportLoaded = support.state !== null;
-  useEffect(() => {
-    if (supportLoaded && desktopUpdateResult?.state === "succeeded") supportPrompt.note({ kind: "update", version: desktopUpdateResult.version });
-  }, [supportLoaded, desktopUpdateResult]);
-
-  useEffect(() => {
     fetchAppMode().then((config) => {
       setAppMode(config);
       setRestartRequired(config.restartRequired === true);
@@ -2364,11 +2204,6 @@ function App() {
       if (retry !== undefined) window.clearTimeout(retry);
     };
   }, [appMode?.mode, cloudAuth?.authenticated, restartRequired, runtimeReadinessAttempt]);
-
-  useEffect(() => {
-    if (!appMode || restartRequired || desktopUpdateCheckStarted.current) return;
-    desktopUpdateCheckStarted.current = true;
-  }, [appMode?.mode, restartRequired]);
 
   useEffect(() => {
     if (appMode?.mode !== "cloud" || restartRequired) return;
@@ -3655,30 +3490,26 @@ function App() {
     }
   };
 
-  const desktopUpdateResultSummary = desktopUpdateResult
-    ? describeDesktopUpdateResult(desktopUpdateResult, t)
-    : null;
-
   if (!appMode || !workspaceReady || restartRequired) {
     return (
       <>
         <main className="onboarding">
         <section className="onboarding-card" aria-labelledby="onboarding-title">
-          <div className="onboarding-brand"><AliasLoop />AliasMode <span>by Xreacher</span></div>
+          <div className="onboarding-brand"><span className="axd-wordmark">AXD</span> AXD Browser <span>by Asad X Digital</span></div>
           {restartRequired ? (
             <>
               <h1 id="onboarding-title">{appMode?.mode === "cloud" ? t("Switching to Cloud mode") : t("Switching to Local mode")}</h1>
               {desktopInvoke() ? (
                 <>
-                  <p role="status">{t("AliasMode restarts to finish the switch.")}</p>
+                  <p role="status">{t("AXD Browser restarts to finish the switch.")}</p>
                   {modeErr && <div className="mode-error" role="alert">{modeErr}</div>}
-                  <button className="mode-primary" type="button" onClick={() => void desktopInvoke()?.("restart_after_mode_change").catch((error) => setModeErr(String(error)))}>{t("Restart AliasMode")}</button>
+                  <button className="mode-primary" type="button" onClick={() => void desktopInvoke()?.("restart_after_mode_change").catch((error) => setModeErr(String(error)))}>{t("Restart AXD Browser")}</button>
                 </>
               ) : (
                 <>
-                  <p>{t("Quit and reopen AliasMode to finish the switch.")}</p>
+                  <p>{t("Quit and reopen AXD Browser to finish the switch.")}</p>
                   {modeErr && <div className="mode-error" role="alert">{modeErr}</div>}
-                  <button className="mode-primary" type="button" onClick={() => window.close()}>{t("Quit AliasMode")}</button>
+                  <button className="mode-primary" type="button" onClick={() => window.close()}>{t("Quit AXD Browser")}</button>
                 </>
               )}
             </>
@@ -3778,7 +3609,7 @@ function App() {
             )
           ) : appMode ? (
             <>
-              <h1 id="onboarding-title">{t("How do you want to use AliasMode?")}</h1>
+              <h1 id="onboarding-title">{t("How do you want to use AXD Browser?")}</h1>
               <p>{t("Choose where browser profiles live for this installation.")}</p>
               <div className="mode-options">
                 <button className="mode-option primary" type="button" disabled={modeBusy} onClick={() => chooseMode("cloud")}>
@@ -3788,7 +3619,7 @@ function App() {
                 </button>
                 <button className="mode-option" type="button" disabled={modeBusy} onClick={() => chooseMode("local")}>
                   <span className="badge"><Icon name="laptop" className="lg" /></span>
-                  <strong>AliasMode Local</strong>
+                  <strong>AXD Browser Local</strong>
                   <span>{t("No account. Profile data stays on this computer and analytics is off.")}</span>
                 </button>
               </div>
@@ -3797,7 +3628,7 @@ function App() {
           ) : (
             <>
               {!connErr && <span className="onboarding-progress" aria-hidden="true" />}
-              <h1 id="onboarding-title">{t("Starting AliasMode")}</h1>
+              <h1 id="onboarding-title">{t("Starting AXD Browser")}</h1>
               <p>{connErr ?? t("Loading your configuration…")}</p>
               {connErr && <button className="mode-primary" type="button" onClick={() => window.location.reload()}>{t("Try again")}</button>}
             </>
@@ -3884,7 +3715,7 @@ function App() {
           </button>
         )}
         <div className="brandrow">
-          <div className="brand"><AliasLoop />AliasMode</div>
+          <div className="brand"><span className="axd-wordmark">AXD</span>AXD Browser</div>
           {appVersion && <span className="appversion" title={appVersion}>{appVersion}</span>}
         </div>
         <div className="newrow">
@@ -4100,7 +3931,7 @@ function App() {
           <button type="button" className={`navitem${view === "settings" ? " active" : ""}`} data-tip={t("Settings")} title={t("Settings")} onClick={() => openAccountSettings()}>
             <Icon name="settings" /><span className="navlabel">{t("Settings")}</span>
           </button>
-          <p className="footer-mark" aria-hidden="true">AliasMode</p>
+          <p className="footer-mark" aria-hidden="true">AXD Browser</p>
         </div>
         {modeErr && <div className="mode-error" role="alert">{modeErr}</div>}
       </aside>
@@ -4265,41 +4096,6 @@ function App() {
           </button>
         </div>
       )}
-      {desktopUpdateResultSummary && !desktopUpdateResultDismissed && (
-        <div
-          className={`update-banner update-result ${desktopUpdateResultSummary.tone}`}
-          role={desktopUpdateResultSummary.tone === "success" ? "status" : "alert"}
-        >
-          <Icon name={desktopUpdateResultSummary.tone === "success" ? "check" : desktopUpdateResultSummary.tone === "warning" ? "warning" : "alert"} />
-          <div className="update-copy">
-            <strong>{desktopUpdateResultSummary.title}</strong>
-            <span>{desktopUpdateResultSummary.detail}</span>
-          </div>
-          <button
-            className="update-result-dismiss"
-            type="button"
-            aria-label={t("Dismiss last update result")}
-            onClick={() => setDesktopUpdateResultDismissed(true)}
-          >
-            <Icon name="close" className="sm" />
-          </button>
-        </div>
-      )}
-      {desktopUpdate?.state === "available" && (
-        <div className="update-banner">
-          <Icon name="import" />
-          <div className="update-copy">
-            <span role="status"><strong>{t("AliasMode {version} is available.", { version: desktopUpdate.version })}</strong> {t("The update will save active browsers and restart the app.")}</span>
-            <UpdateHighlights version={desktopUpdate.version} highlights={desktopUpdate.highlights} />
-            {desktopUpdateProgress && <DesktopUpdateProgressView progress={desktopUpdateProgress} />}
-            {desktopUpdateErr && <span className="modal-err" role="alert">{t(desktopUpdateErr)}</span>}
-          </div>
-          <button className="btn primary" type="button" disabled={desktopUpdateChecking || desktopUpdateInstalling} onClick={() => void installDesktopUpdate()}>
-            {desktopUpdateInstalling ? t("Updating…") : t("Update now")}
-          </button>
-        </div>
-      )}
-
       {!appMode?.legacyRemote && <>
         <ProxiesPage profilesWithoutProxy={profilesWithoutProxy} key={`proxies:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`}
           active={view === "proxies"} groups={[...(isCloudMode ? [] : [""]), ...groups.slice(1)]} folders={folders} onChanged={load}
@@ -4811,7 +4607,7 @@ function App() {
               <ol className="steps">
                 <li>{t("Install the extension here. New installs stay unassigned.")}</li>
                 <li>{t("Use")} <b>{t("Edit > Extensions")}</b> {isCloudMode ? t("to assign it to a profile.") : t("to assign it to a profile, or assign many at once from the roster toolbar.")}</li>
-                <li>{t("Reopen the profile. AliasMode loads the extension when the browser starts.")}</li>
+                <li>{t("Reopen the profile. AXD Browser loads the extension when the browser starts.")}</li>
               </ol>
             </div>
           </section>
@@ -4924,7 +4720,7 @@ function App() {
 <section className="settings-card">
             <header><Icon name="sun" className="sm" /><h2>{t("Appearance")}</h2></header>
             <div className="card-body">
-              <p>{t("Choose how AliasMode looks. System follows your operating system setting.")}</p>
+              <p>{t("Choose how AXD Browser looks. System follows your operating system setting.")}</p>
               <div className="segmented" role="radiogroup" aria-label={t("Theme")}>
                 {THEMES.map((option) => (
                   <button
@@ -4954,38 +4750,10 @@ function App() {
             </div>
           </section>
 <section className="settings-card update-settings">
-            <header><Icon name="import" className="sm" /><h2>{t("Updates")}</h2></header>
+            <header><Icon name="help" className="sm" /><h2>{t("About AXD Browser")}</h2></header>
             <div className="card-body">
-            <div className="settings-row"><span>{t("Installed version")}</span><strong className="mono">{appVersion || desktopUpdate?.currentVersion || "—"}</strong></div>
-            {desktopUpdateResultSummary && (
-              <div
-                className={`update-last-result ${desktopUpdateResultSummary.tone}`}
-                role={desktopUpdateResultSummary.tone === "success" ? "status" : "alert"}
-              >
-                <strong>{t(desktopUpdateResultSummary.title)}</strong>
-                <span>{t(desktopUpdateResultSummary.detail)}</span>
-              </div>
-            )}
-            {desktopUpdate?.state === "upToDate" && <p role="status">{t("AliasMode is up to date.")}</p>}
-            {desktopUpdate?.state === "available" && (
-              <>
-                <p role="status">{t("Version {version} is ready. Active browsers will be saved and closed.", { version: desktopUpdate.version })}</p>
-                <UpdateHighlights version={desktopUpdate.version} highlights={desktopUpdate.highlights} />
-              </>
-            )}
-            {!desktopUpdate && !desktopUpdateChecking && <p>{t("AliasMode checks for updates when it starts.")}</p>}
-            {desktopUpdateProgress && <DesktopUpdateProgressView progress={desktopUpdateProgress} />}
-            {desktopUpdateErr && <div className="modal-err" role="alert">{t(desktopUpdateErr)}</div>}
-            <div className="update-actions">
-              <button className="btn" type="button" disabled={desktopUpdateChecking || desktopUpdateInstalling} onClick={() => void checkDesktopUpdate(true)}>
-                <Icon name="refresh" className="sm" />{desktopUpdateChecking ? t("Checking…") : t("Check for updates")}
-              </button>
-              {desktopUpdate?.state === "available" && (
-                <button className="btn primary" type="button" disabled={desktopUpdateChecking || desktopUpdateInstalling} onClick={() => void installDesktopUpdate()}>
-                  {desktopUpdateInstalling ? t("Updating…") : t("Update now")}
-                </button>
-              )}
-            </div>
+            <div className="settings-row"><span>{t("Installed version")}</span><strong className="mono">{appVersion || "—"}</strong></div>
+            <p>{t("AXD Browser by Asad X Digital. Your Digital World. Your Control.")}</p>
             </div>
           </section>
 {closeToTray && (
@@ -4993,7 +4761,7 @@ function App() {
               <header><Icon name="settings" className="sm" /><h2>{t("When the window closes")}</h2></header>
               <div className="card-body">
                 <div className="settings-row">
-                  <span>{t("Keep AliasMode running in the tray so schedules and scripts continue.")}</span>
+                  <span>{t("Keep AXD Browser running in the tray so schedules and scripts continue.")}</span>
                   <select className="select" value={closeToTray} onChange={(e) => void changeCloseToTray(e.target.value as "ask" | "tray" | "quit")}>
                     <option value="ask">{t("Ask me")}</option>
                     <option value="tray">{t("Keep running in the tray")}</option>
@@ -5048,7 +4816,7 @@ function App() {
             <header><Icon name={isCloudMode ? "laptop" : "cloud"} className="sm" /><h2>{t("Switch mode")}</h2></header>
             <div className="card-body settings-mode">
               <p>{isCloudMode ? t("Local mode keeps this installation offline from AliasMode Cloud.") : t("Cloud mode requires an account and does not upload Local profiles automatically.")}</p>
-              <button className="btn" type="button" disabled={modeBusy || desktopUpdateInstalling} onClick={() => requestModeSwitch(isCloudMode ? "local" : "cloud")}>
+              <button className="btn" type="button" disabled={modeBusy} onClick={() => requestModeSwitch(isCloudMode ? "local" : "cloud")}>
                 <Icon name={isCloudMode ? "laptop" : "cloud"} className="sm" />
                 {t("Switch to {target}", { target: isCloudMode ? t("Local") : t("Cloud") })}
               </button>
@@ -5091,7 +4859,7 @@ function App() {
                 </span>
               </header>
               <div className="card-body">
-                <p>{t("Connect an AI client on another computer. Browser windows open on this Windows PC, so keep AliasMode running.")}</p>
+                <p>{t("Connect an AI client on another computer. Browser windows open on this Windows PC, so keep AXD Browser running.")}</p>
                 {remoteMcp.state === "loading" && <p className="hint" role="status">{t("Preparing your secure connection…")}</p>}
                 {remoteMcp.state === "active" && remoteMcp.url && remoteMcp.token && (
                   <>

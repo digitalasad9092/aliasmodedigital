@@ -7,6 +7,11 @@
     ],
     "icon": [
       "icons/icon.png"
-    ]
-  }
+    ],
+    "publisher": "Asad X Digital",
+    "copyright": "Copyright \u00a9 2026 Asad X Digital"
+  },
+  "productName": "AXD Browser",
+  "version": "2.0.0",
+  "identifier": "com.asadxdigital.axdbrowser"
 }

@@ -1,4 +1,2 @@
-[[permission]]
-identifier = "allow-update-bridge"
-description = "Allows the AliasMode UI to check for and install verified AliasMode updates."
-commands.allow = ["check_for_updates", "last_update_result", "update_now"]
+# AXD Browser has no in-app updater (Phase 1 removed the AliasMode updater).
+# This file is intentionally empty of permissions and is pending deletion.

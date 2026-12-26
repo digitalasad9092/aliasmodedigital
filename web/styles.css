@@ -2033,3 +2033,7 @@ button.access-twist:hover:not(:disabled) { color: var(--ink); background: var(--
 .script-profile > span:nth-child(2) { font-weight: 550; }
 .script-profile small { grid-column: 1 / -1; color: var(--danger-ink); }.script-profile small.warning { color: var(--warn-ink); }
 @media (max-width: 700px) { .scripts-layout { grid-template-columns: 1fr; }.scripts-library-search { align-items: stretch; flex-direction: column; }.schedule-list .script-row { grid-template-columns: minmax(0, 1fr); }.schedule-list .script-actions { grid-column: 1; grid-row: auto; margin-top: 6px; } }
+
+/* AXD Browser wordmark (Phase 1 branding; final logo pending owner source file). */
+.axd-wordmark { display: inline-flex; align-items: center; justify-content: center; min-width: 2.4em; padding: 0.12em 0.35em; margin-right: 0.45em; border-radius: 0.35em; background: linear-gradient(135deg, #0b3d91, #1e90ff); color: #fff; font-weight: 800; letter-spacing: 0.04em; }
+.sidebar.collapsed .axd-wordmark { font-size: 11px; margin-right: 0; }

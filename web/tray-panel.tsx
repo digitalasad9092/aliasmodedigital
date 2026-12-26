@@ -134,7 +134,7 @@ function Panel() {
           onMouseLeave={clearHover} onClick={() => openProfile(item.profileId)}>
           <strong>{item.name}</strong><small>{item.unavailable ? t("Unavailable", "无法连接") : item.tabs.length}</small><span aria-hidden="true">›</span>
         </button>)}</nav>
-      <footer><button onClick={() => void action("open")}>{t("Open AliasMode", "打开 AliasMode")}</button>
+      <footer><button onClick={() => void action("open")}>{t("Open AXD Browser", "Open AXD Browser")}</button>
         <button onClick={() => void action("quit")}>{t("Quit", "退出")}</button></footer>
     </div>
     {showResults && <article onMouseEnter={clearHover} className="card results" ref={results} aria-label={t("Tabs", "标签页")}>

@@ -114,12 +114,12 @@ fn quit_from_tray(app: &AppHandle) {
 fn build(app: &AppHandle) -> tauri::Result<()> {
     let builder = TrayIconBuilder::with_id("main")
         .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
-        .tooltip("AliasMode");
+        .tooltip("AXD Browser");
     // AppKit tracks an attached NSMenu on secondary click before mouse-up reaches the panel.
     #[cfg(not(target_os = "macos"))]
     let builder = {
         use tauri::menu::{Menu, MenuItem};
-        let open = MenuItem::with_id(app, "tray-open", "Open AliasMode", true, None::<&str>)?;
+        let open = MenuItem::with_id(app, "tray-open", "Open AXD Browser", true, None::<&str>)?;
         let quit = MenuItem::with_id(app, "tray-quit", "Quit", true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&open, &quit])?;
         builder
@@ -237,7 +237,7 @@ fn toggle_panel(tray: &tauri::tray::TrayIcon) -> tauri::Result<()> {
                 "tray-panel",
                 WebviewUrl::External(panel_url.clone()),
             )
-            .title("AliasMode Tabs")
+            .title("AXD Browser Tabs")
             .inner_size(320.0, 140.0)
             .transparent(true)
             .shadow(false)

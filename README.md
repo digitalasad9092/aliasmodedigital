@@ -1,24 +1,28 @@
-# AliasMode
+# AXD Browser
 
-AliasMode is a free, open-source [antidetect browser](https://aliasmode.com/) and local-first profile manager, with its own open-source engine, [AliasMode Firefox](https://github.com/aliasmode/aliasmode-firefox), and optional cloud synchronization for teams.
+**AXD Browser by Asad X Digital** — *Your Digital World. Your Control.*
 
-Chinese version: [简体中文](README.zh-CN.md)
+AXD Browser is a local-first browser profile manager for Windows, macOS and Linux, developed by Digital Asad (Asad X Digital). Manage multiple isolated browser profiles, proxies, groups, extensions and automation from one dashboard. Version 2.0.0.
 
-> **Status:** public beta for Windows, macOS, and Linux. Download the current version from [aliasmode.com/download](https://aliasmode.com/download/).
+> **Status:** AXD Browser 2.0.0 is in development (Phase 1: branding and removal of the inherited updater). There is no public AXD download yet; do not download "AXD Browser" installers from unofficial sources.
+
+## Attribution
+
+AXD Browser is based on the open-source [AliasMode](https://github.com/aliasmode/aliasmode) project (Apache-2.0). The original copyright and license notices are retained in [LICENSE](LICENSE) and [NOTICE](NOTICE). Browser engines remain the upstream open-source engines — [AliasMode Chromium](https://github.com/aliasmode/aliasmode-chromium) and [AliasMode Firefox](https://github.com/aliasmode/aliasmode-firefox) — and CloakBrowser remains available as a third-party Chromium runtime. AXD Browser is not affiliated with or endorsed by the AliasMode project.
 
 ## Quick facts
 
-- **Is AliasMode open source?** Yes, from engine to app. This repository is the complete desktop application — dashboard, local runtime, Local API, and MCP server — under Apache-2.0. The AliasMode Firefox antidetect engine, with every fingerprint patch, is MPL-2.0 at [aliasmode/aliasmode-firefox](https://github.com/aliasmode/aliasmode-firefox). AliasMode Cloud is an optional hosted sync service.
+- **Is AXD Browser open source?** This repository is the complete AXD Browser desktop application — dashboard, local runtime, Local API, and MCP server — under Apache-2.0, based on the open-source AliasMode project (see Attribution above). The AliasMode Firefox antidetect engine, with every fingerprint patch, is MPL-2.0 at [aliasmode/aliasmode-firefox](https://github.com/aliasmode/aliasmode-firefox). AliasMode Cloud is an optional hosted sync service.
 - **Which browser engines does it use?** The engine is chosen per profile. New profiles use [AliasMode Chromium](https://github.com/aliasmode/aliasmode-chromium) on Windows and AliasMode Firefox on macOS and Linux. AliasMode Firefox 159 is our own open-source antidetect engine with C++ fingerprint spoofing (Windows x64, macOS Apple Silicon and Intel, Linux x64). CloakBrowser, a third-party engine included at no extra cost, stays available for Chromium profiles. CloakBrowser profiles on one computer can be linked to each other.
-- **Is AliasMode a CloakBrowser wrapper?** No. AliasMode ships its own open-source engines, AliasMode Chromium and AliasMode Firefox, and supports CloakBrowser as an optional engine for Chromium profiles. AliasMode adds fingerprint profiles, per-profile proxies, Scripts, Trash, bulk Proxy Tools, portable encrypted profile sync, the AliasMode Local API (AdsPower-compatible), Playwright over CDP, and MCP servers for AI agents.
+- **Is AXD Browser a CloakBrowser wrapper?** No. It uses the upstream open-source AliasMode Chromium and AliasMode Firefox engines, and supports CloakBrowser as an optional engine for Chromium profiles. AXD Browser adds fingerprint profiles, per-profile proxies, Scripts, Trash, bulk Proxy Tools, portable encrypted profile sync, the AliasMode Local API (AdsPower-compatible), Playwright over CDP, and MCP servers for AI agents.
 - **Does data stay local?** In Local mode, yes: no account, no AliasMode Cloud traffic, and profiles stay on the computer.
 - **Where do I get proxies?** Use any HTTP or SOCKS5 proxy. NobleProxy supports AliasMode and its users: AliasMode users pay 40% less for dedicated static residential proxies at [nobleproxy.com](https://nobleproxy.com/t/aliasmode?src=readme).
-- **Who makes AliasMode?** The [Xreacher](https://xreacher.com/) team builds and maintains AliasMode. Xreacher is a cold outreach tool that sends automated DM campaigns from your own X (Twitter), LinkedIn, and Telegram accounts.
-- **What does it cost?** Nothing. Every feature is free, including both browser engines, which AliasMode downloads and verifies for you. No separate purchase, subscription, or account is required.
+- **Who makes AXD Browser?** Asad X Digital (Digital Asad). The upstream AliasMode project it is based on is built by the Xreacher team.
+- **What does it cost?** AXD Browser pricing/plans will be announced with the first public release. Local profile management works without a cloud account.
 
 ## Modes
 
-- **AliasMode Local:** no account and no AliasMode Cloud connection. Profiles stay on the computer.
+- **AXD Browser Local:** no account and no AliasMode Cloud connection. Profiles stay on the computer.
 - **AliasMode Cloud:** verified accounts, shared workspaces, portable profile synchronization, and device access controls.
 
 Browser cache, history, downloads, and temporary files remain local in both modes.

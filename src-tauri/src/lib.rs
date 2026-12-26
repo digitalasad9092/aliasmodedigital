@@ -1,12 +1,9 @@
 mod browser;
 mod credentials;
-mod releases;
 mod runtime_descriptor;
 mod shutdown;
 mod sidecar;
 mod tray;
-mod update_attempt;
-mod update_download;
 
 use credentials::{credential_delete, credential_get, credential_set, CredentialOrigin};
 use rand::random;
@@ -516,6 +513,41 @@ mod tests {
     }
 }
 
+/// AXD Browser uses a new app identifier (com.asadxdigital.axdbrowser), so its
+/// app-data folder differs from the AliasMode-era folder (com.aliasmode.desktop).
+/// On first start, when the AXD folder has no profile data yet and the legacy
+/// folder exists, copy the legacy data across (the legacy folder is left
+/// untouched, so the old app keeps working). Existing AXD data is never
+/// overwritten.
+fn migrate_legacy_data_dir(data_dir: &Path) -> io::Result<()> {
+    let has_data = data_dir.join("config.json").is_file()
+        || fs::read_dir(data_dir.join("profiles"))
+            .map(|mut entries| entries.next().is_some())
+            .unwrap_or(false);
+    if has_data {
+        return Ok(());
+    }
+    let Some(parent) = data_dir.parent() else { return Ok(()) };
+    let legacy = parent.join("com.aliasmode.desktop");
+    if !legacy.is_dir() || legacy == data_dir {
+        return Ok(());
+    }
+    fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+        fs::create_dir_all(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            let target = to.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                copy_tree(&entry.path(), &target)?;
+            } else if !target.exists() {
+                fs::copy(entry.path(), &target)?;
+            }
+        }
+        Ok(())
+    }
+    copy_tree(&legacy, data_dir)
+}
+
 pub fn run() {
     // WebKitGTK's DMA-BUF renderer shows an empty window with several graphics drivers
     // (NVIDIA in particular). The dashboard needs no GPU path.
@@ -524,11 +556,9 @@ pub fn run() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
     let background = background_requested(std::env::args_os());
-    let update_relaunch = update_attempt::parse_relaunch_argument(std::env::args_os().skip(1));
     let import_request = parse_cloakpit_import_args(std::env::args_os().skip(1));
     let app = tauri::Builder::default()
         .manage(RevealRequested::default())
-        .manage(releases::UpdateCoordinator::default())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if background_requested(argv) {
                 return;
@@ -544,7 +574,6 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             credential_get,
             credential_set,
@@ -557,12 +586,12 @@ pub fn run() {
             tray::tray_panel_size,
             tray::get_close_to_tray,
             tray::set_close_to_tray,
-            releases::check_for_updates,
-            releases::last_update_result,
-            releases::update_now,
         ])
         .setup(move |app| {
             let data_dir = app.path().app_data_dir()?;
+            if let Err(error) = migrate_legacy_data_dir(&data_dir) {
+                eprintln!("AXD Browser could not migrate legacy AliasMode data: {error}");
+            }
             match import_request {
                 Err(error) => {
                     present_import_result(
@@ -656,14 +685,14 @@ pub fn run() {
             if !cfg!(dev) {
                 let helper = std::env::current_exe()?
                     .parent()
-                    .ok_or_else(|| boxed("AliasMode installation directory is unavailable"))?
+                    .ok_or_else(|| boxed("AXD Browser installation directory is unavailable"))?
                     .join(if cfg!(windows) {
                         "aliasmode-mcp.exe"
                     } else {
                         "aliasmode-mcp"
                     });
                 if !helper.is_file() {
-                    return Err(boxed("installed AliasMode agent helper is unavailable"));
+                    return Err(boxed("installed AXD Browser agent helper is unavailable"));
                 }
             }
             let nonce = hex::encode(random::<[u8; 32]>());
@@ -706,7 +735,6 @@ pub fn run() {
                     .permission("allow-credential-bridge")
                     .permission("allow-runtime-ready")
                     .permission("allow-script-capability")
-                    .permission("allow-update-bridge")
                     .permission("allow-raise-window")
                     .permission("allow-close-to-tray"),
             ) {
@@ -730,7 +758,7 @@ pub fn run() {
                 .map_err(|error| boxed(format!("invalid sidecar URL: {error}")))?;
             let readiness_data_dir = data_dir.clone();
             let webview_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-                .title("AliasMode")
+                .title("AXD Browser")
                 .visible(!background)
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(960.0, 640.0)
@@ -809,15 +837,11 @@ pub fn run() {
             } else if background {
                 window.hide()?;
             }
-            if let Err(error) = update_attempt::reconcile_after_startup(&data_dir, &update_relaunch)
-            {
-                eprintln!("AliasMode could not reconcile the previous update result: {error}");
-            }
             startup_cleanup.disarm();
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("AliasMode desktop failed");
+        .expect("AXD Browser desktop failed");
 
     let requested_exit_code = Arc::new(AtomicI32::new(0));
     let exit_code = Arc::clone(&requested_exit_code);

@@ -39,22 +39,22 @@ export function validateRuntimeDescriptor(value, expectedVersion = VERSION) {
   return value;
 }
 
-/** The XDG data folder that holds the Linux app (aliasmode) and its data (com.aliasmode.desktop). */
+/** The XDG data folder that holds the Linux app (aliasmode) and its data (com.asadxdigital.axdbrowser). */
 function linuxDataHome(env) {
   if (env.XDG_DATA_HOME?.startsWith("/")) return env.XDG_DATA_HOME;
-  if (!env.HOME) throw new Error("HOME is required to discover AliasMode");
+  if (!env.HOME) throw new Error("HOME is required to discover AXD Browser");
   return posix.join(env.HOME, ".local", "share");
 }
 
 export function defaultRuntimeDescriptorPath(env = process.env, platform = process.platform) {
   if (env.ALIASMODE_RUNTIME_DESCRIPTOR) return env.ALIASMODE_RUNTIME_DESCRIPTOR;
   if (platform === "darwin") {
-    if (!env.HOME) throw new Error("HOME is required to discover AliasMode");
-    return posix.join(env.HOME, "Library", "Application Support", "com.aliasmode.desktop", "agent-runtime.json");
+    if (!env.HOME) throw new Error("HOME is required to discover AXD Browser");
+    return posix.join(env.HOME, "Library", "Application Support", "com.asadxdigital.axdbrowser", "agent-runtime.json");
   }
-  if (platform === "linux") return posix.join(linuxDataHome(env), "com.aliasmode.desktop", "agent-runtime.json");
-  if (!env.APPDATA) throw new Error("APPDATA is required to discover AliasMode");
-  return join(env.APPDATA, "com.aliasmode.desktop", "agent-runtime.json");
+  if (platform === "linux") return posix.join(linuxDataHome(env), "com.asadxdigital.axdbrowser", "agent-runtime.json");
+  if (!env.APPDATA) throw new Error("APPDATA is required to discover AXD Browser");
+  return join(env.APPDATA, "com.asadxdigital.axdbrowser", "agent-runtime.json");
 }
 
 function processExists(pid) {

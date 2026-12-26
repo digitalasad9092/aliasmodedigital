@@ -1,7 +1,7 @@
 {
-  "name": "aliasmode",
-  "version": "0.1.0-beta.80",
-  "description": "Local-first browser profile manager with optional cloud synchronization",
+  "name": "axd-browser",
+  "version": "2.0.0",
+  "description": "AXD Browser by Asad X Digital \u2014 local-first browser profile manager. Your Digital World. Your Control.",
   "module": "cli.ts",
   "type": "module",
   "private": true,

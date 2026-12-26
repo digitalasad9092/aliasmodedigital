@@ -16,22 +16,14 @@ test("the Linux installer, build and release workflows agree on the release file
   expect(build).toContain("SHA256SUMS-linux.txt");
   expect(release).toContain("AliasMode_${VERSION}_x86_64-linux.tar.gz");
   expect(release).toContain("SHA256SUMS-linux.txt");
-  // The app reads this feed and archive name (src-tauri/src/releases.rs).
-  const updater = read("src-tauri/src/releases.rs");
-  expect(updater).toContain('const UPDATE_MANIFEST: &str = "latest-linux.json";');
-  expect(updater).toContain('format!("AliasMode_{version}_x86_64-linux.tar.gz")');
-  expect(release).toContain("assets/latest-linux.json");
-  expect(release).toContain('{version: $version, platforms: {"linux-x86_64": {url: $url, signature: $signature}}}');
-  // The Windows update feed accepts exactly one platform, so Linux files must never enter it.
-  expect(release).not.toContain("latest-v2.json");
-  expect(release).not.toContain("--clobber");
+  // AXD Browser has no in-app updater, so no update feed is published or read.
 });
 
 test("the Linux installer writes the AppArmor profile that the app looks for, for the folders the app uses", () => {
   const installer = read("scripts/install-linux.sh");
   expect(installer).toContain(`apparmor_profile="${LINUX_CHROMIUM_APPARMOR_PROFILE}"`);
   // Chromium 155 and CloakBrowser runtimes both live in <data>/runtimes/<dir>/chrome.
-  expect(installer).toContain("@{HOME}/.local/share/com.aliasmode.desktop/runtimes/*/chrome");
+  expect(installer).toContain("@{HOME}/.local/share/com.asadxdigital.axdbrowser/runtimes/*/chrome");
   // The app folder and its data folder follow the XDG data home that agent/runtime-client.mjs reads.
   expect(installer).toContain('root="$data_home/aliasmode"');
   expect(read("agent/runtime-client.mjs")).toContain('join(linuxDataHome(env), "aliasmode", "bin", "aliasmode")');

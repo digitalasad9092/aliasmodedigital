@@ -17,15 +17,13 @@ $version = [string]$config.version
 if ([string]::IsNullOrWhiteSpace($version)) { throw "Tauri bundle version is missing" }
 
 $flavorName = $Flavor.ToLowerInvariant()
-$sourceName = "AliasMode_$($version)_x64-setup.exe"
+$sourceName = "AXD Browser_$($version)_x64-setup.exe"
 $bundleDirectory = Join-Path $repoRoot "src-tauri\target\release\bundle\nsis"
 $sourcePath = Join-Path $bundleDirectory $sourceName
 if (Test-Path -LiteralPath $sourcePath) { Remove-Item -LiteralPath $sourcePath -Force }
 
 $tauriArguments = @("tauri", "build", "--bundles", "nsis", "--no-sign")
-if ($flavorName -eq "slim") {
-  $tauriArguments += @("--config", "src-tauri/tauri.updater.conf.json")
-}
+# AXD Browser has no in-app updater; both flavors build without updater artifacts.
 
 Push-Location $repoRoot
 try {
