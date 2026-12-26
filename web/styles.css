@@ -2287,14 +2287,14 @@ td.col-browser, td.col-device, td.col-status { overflow: hidden; text-overflow: 
 .axd-wizard-review dt { color: var(--muted); font-size: 12px; font-weight: 600; }
 .axd-wizard-review dd { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 
-.axd-bulk { display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 24px; }
+.axd-bulk { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 28px; min-height: 0; overflow-y: auto; box-sizing: border-box; }
 .axd-bulk-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl);
   box-shadow: var(--sh-card, 0 8px 28px rgba(4, 32, 92, .07)); padding: 18px 20px;
   display: flex; flex-direction: column; gap: 14px;
 }
 .axd-bulk-card h2 { margin: 0; font-size: var(--t-md); letter-spacing: -.015em; }
-.axd-bulk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.axd-bulk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 .axd-bulk-preview { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
 .axd-bulk-preview table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .axd-bulk-preview th, .axd-bulk-preview td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); }
@@ -2307,23 +2307,33 @@ td.col-browser, td.col-device, td.col-status { overflow: hidden; text-overflow: 
 .axd-bulk-results .fail { color: var(--danger-ink, #c0392b); font-weight: 700; }
 
 /* Phase 4 — device presets / mobile emulation */
-.device-preset-picker { display: flex; flex-direction: column; gap: 6px; }
+.device-preset-picker { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.device-preset-picker select { width: 100%; min-width: 0; box-sizing: border-box; }
+.device-preset-picker .emulation-note { overflow-wrap: break-word; }
 .emulation-note {
   border: 1px solid var(--accent-line, #bcd6fb); background: var(--accent-soft, rgba(11, 99, 229, .07));
   border-radius: var(--r-md); padding: 10px 12px; line-height: 1.45;
 }
-.axd-page { display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 24px; }
+.axd-page { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 28px; min-height: 0; overflow-y: auto; box-sizing: border-box; }
 .axd-page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-.axd-page-head h2 { margin: 0 0 6px; font-size: var(--t-lg, 20px); letter-spacing: -.015em; }
-.axd-page-head .hint { max-width: 720px; }
+.axd-page-notice { flex: 1 1 320px; min-width: 0; margin: 0; overflow-wrap: break-word; }
+.axd-page-action { flex: 0 0 auto; white-space: nowrap; }
+.axd-empty-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.axd-table-wrap { overflow-x: auto; border-radius: var(--r-xl); }
+.axd-table-wrap .axd-table { min-width: 560px; }
+@media (max-width: 720px) {
+  .axd-page, .axd-bulk { padding: 16px 14px 24px; }
+  .axd-page-action { flex: 1 1 100%; }
+}
 .axd-empty {
   background: var(--surface); border: 1px dashed var(--line); border-radius: var(--r-xl);
-  padding: 28px 20px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start;
+  padding: 28px 24px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start;
 }
+.axd-empty p { margin: 0; max-width: 640px; line-height: 1.5; overflow-wrap: break-word; }
 .axd-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; font-size: 13px; }
 .axd-table th, .axd-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); }
 .axd-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; background: var(--surface-hover); }
-.axd-row-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.axd-row-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; white-space: nowrap; }
 .axd-preset-group h3 { margin: 8px 0 10px; font-size: var(--t-md); }
 .axd-preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .axd-preset-card {

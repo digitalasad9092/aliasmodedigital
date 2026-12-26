@@ -98,24 +98,27 @@ export function MobileProfilesPage({
   const legacy = profiles.filter((profile) => profile.mobilePersona);
   return (
     <section className="axd-page" aria-label={t("Mobile Profiles")}>
+      {/* The shell header already titles this page; no duplicate heading here. */}
       <div className="axd-page-head">
-        <div>
-          <h2>{t("Mobile Profiles")}</h2>
-          <p className="hint">{t(EMULATION_NOTICE)}</p>
-        </div>
-        <button className="btn primary" disabled={!canCreate} onClick={() => onCreateMobile(presetIdForChoice("android", Date.now())!)}>
+        <p className="formnote emulation-note axd-page-notice" role="note">{t(EMULATION_NOTICE)}</p>
+        <button className="btn primary axd-page-action" disabled={!canCreate} onClick={() => onCreateMobile(presetIdForChoice("android", Date.now())!)}>
           {t("Create mobile profile")}
         </button>
       </div>
       {mobile.length === 0 ? (
         <div className="axd-empty">
           <p>{t("No mobile emulation profiles yet. Create one to test how sites render on a phone or tablet viewport.")}</p>
-          <button className="btn primary" disabled={!canCreate} onClick={() => onCreateMobile(presetIdForChoice("ios", Date.now())!)}>
-            {t("Create iOS emulation profile")}
-          </button>
+          <div className="axd-empty-actions">
+            <button className="btn primary" disabled={!canCreate} onClick={() => onCreateMobile(presetIdForChoice("android", Date.now())!)}>
+              {t("Create Android emulation profile")}
+            </button>
+            <button className="btn" disabled={!canCreate} onClick={() => onCreateMobile(presetIdForChoice("ios", Date.now())!)}>
+              {t("Create iOS emulation profile")}
+            </button>
+          </div>
         </div>
       ) : (
-        <table className="axd-table">
+        <div className="axd-table-wrap"><table className="axd-table">
           <thead>
             <tr>
               <th>{t("Name")}</th><th>{t("Device")}</th><th>{t("Browser")}</th>
@@ -141,7 +144,7 @@ export function MobileProfilesPage({
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {legacy.length > 0 && (
         <p className="hint">

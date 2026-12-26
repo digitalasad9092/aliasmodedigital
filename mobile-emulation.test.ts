@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { watchMobileEmulation } from "./mobile-emulation.ts";
+import { mobileWindowBounds, watchMobileEmulation } from "./mobile-emulation.ts";
 import { devicePresetById } from "./device-presets.ts";
 
 /** Minimal fake CDP socket: records sends, replies from a scripted target list. */
@@ -25,6 +25,8 @@ class FakeSocket {
       this.onmessage?.({ data: JSON.stringify({ id: msg.id, result }) }));
     if (msg.method === "Target.getTargets") reply({ targetInfos: this.targets });
     else if (msg.method === "Target.attachToTarget") reply({ sessionId: `session-${msg.params.targetId}` });
+    else if (msg.method === "Runtime.evaluate") reply({ result: { value: JSON.stringify({ innerWidth: 500, outerWidth: 516, innerHeight: 900, outerHeight: 990, availHeight: 1040 }) } });
+    else if (msg.method === "Browser.getWindowForTarget") reply({ windowId: 7 });
     else reply({});
   }
 
@@ -77,5 +79,29 @@ test("desktop presets produce no emulation commands", async () => {
   // The watcher still attaches (harmless), but sends no Emulation.* commands;
   // the launcher only starts it for mobile/tablet presets.
   expect(socket.sent.some((m) => m.method.startsWith("Emulation."))).toBe(false);
+  watcher.stop();
+});
+
+test("window bounds fit the viewport width exactly, no side gap", () => {
+  const preset = devicePresetById("android-galaxy-s24")!; // 360x780
+  expect(mobileWindowBounds(preset, { innerWidth: 500, outerWidth: 516, innerHeight: 900, outerHeight: 990, availHeight: 1040 }))
+    .toEqual({ width: 376, height: 870 });
+  // Height caps at the available screen; width still exact.
+  expect(mobileWindowBounds(preset, { innerWidth: 360, outerWidth: 360, innerHeight: 780, outerHeight: 870, availHeight: 800 }))
+    .toEqual({ width: 360, height: 800 });
+});
+
+test("watcher resizes the browser window once to fit the emulated viewport", async () => {
+  FakeSocket.instances = [];
+  const watcher = watchMobileEmulation("ws://127.0.0.1:1/devtools", devicePresetById("iphone-15-pro")!, {
+    intervalMs: 5,
+    WebSocket: FakeSocket as any,
+  });
+  await sleep(40);
+  const socket = FakeSocket.instances[0]!;
+  const bounds = socket.sent.filter((m) => m.method === "Browser.setWindowBounds");
+  expect(bounds).toHaveLength(1);
+  // 393 viewport + 16 frame; height 852 + 90 chrome, under availHeight.
+  expect(bounds[0]!.params).toMatchObject({ windowId: 7, bounds: { width: 409, height: 942, windowState: "normal" } });
   watcher.stop();
 });

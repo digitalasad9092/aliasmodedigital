@@ -23,6 +23,38 @@
 
 import { emulationCommands, type DevicePreset } from "./device-presets.ts";
 
+export interface WindowMetrics {
+  innerWidth: number;
+  outerWidth: number;
+  innerHeight: number;
+  outerHeight: number;
+  availHeight: number;
+}
+
+/**
+ * Outer window bounds that make the page area exactly the emulated
+ * viewport width. The CDP device-metrics override fixes the layout
+ * viewport at the preset size and does NOT scale to the window, so any
+ * window wider than the viewport leaves a blank strip beside the page
+ * (the side gap seen in test builds, where the window was floored at
+ * 420px for 360-412px viewports). Sizing the outer window to
+ * viewport + measured frame (outer-inner) removes the strip while the
+ * emulated viewport/DPR/touch/UA stay exactly the preset's. Height is
+ * capped at the available screen height; a shorter window only scrolls.
+ */
+export function mobileWindowBounds(
+  preset: DevicePreset,
+  metrics: WindowMetrics,
+): { width: number; height: number } {
+  const frameW = Math.min(64, Math.max(0, Math.round(metrics.outerWidth - metrics.innerWidth)));
+  const frameH = Math.min(200, Math.max(0, Math.round(metrics.outerHeight - metrics.innerHeight)));
+  const height = preset.viewportHeight + frameH;
+  return {
+    width: preset.viewportWidth + frameW,
+    height: metrics.availHeight > 0 ? Math.min(height, Math.round(metrics.availHeight)) : height,
+  };
+}
+
 export interface MobileEmulationOptions {
   intervalMs?: number;
   log?: (msg: string) => void;
@@ -47,6 +79,7 @@ export function watchMobileEmulation(
   const commands = emulationCommands(preset, { acceptLanguage: opts.acceptLanguage });
   const pending = new Map<number, (result: any) => void>();
   const applied = new Set<string>();
+  let windowFitted = false;
   let nextId = 1;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
@@ -74,6 +107,24 @@ export function watchMobileEmulation(
     opts.onClose?.();
   };
 
+  // Resize the browser window once so its page area matches the emulated
+  // viewport width exactly (no blank side strip). Best-effort: internal
+  // pages or a missing Browser domain just leave the launch size.
+  const fitWindow = async (targetId: string, sessionId: string) => {
+    const evaluated = await send("Runtime.evaluate", {
+      expression: "JSON.stringify({innerWidth,outerWidth,innerHeight,outerHeight,availHeight:screen.availHeight})",
+      returnByValue: true,
+    }, sessionId);
+    const metrics = JSON.parse(evaluated?.result?.value ?? "null") as WindowMetrics | null;
+    if (!metrics || !(metrics.innerWidth > 0)) return;
+    const win = await send("Browser.getWindowForTarget", { targetId });
+    if (typeof win?.windowId !== "number") return;
+    await send("Browser.setWindowBounds", {
+      windowId: win.windowId,
+      bounds: { ...mobileWindowBounds(preset, metrics), windowState: "normal" },
+    });
+  };
+
   const applyToTarget = async (targetId: string) => {
     const attached = await send("Target.attachToTarget", { targetId, flatten: true });
     const sessionId = attached?.sessionId;
@@ -84,6 +135,10 @@ export function watchMobileEmulation(
       await send(command.method, command.params, sessionId);
     }
     opts.log?.(`mobile emulation (${preset.id}) applied to a tab`);
+    if (!windowFitted && commands.length > 0) {
+      windowFitted = true;
+      await fitWindow(targetId, sessionId).catch(() => {});
+    }
   };
 
   const tick = async () => {

@@ -961,7 +961,8 @@ test("Cloud link mode: the Buy tab shows no third-party offer, the wallet stays,
   const app = await Bun.file(new URL("./app.tsx", import.meta.url)).text();
   expect(app).toContain('const storeSells = !!storeSnapshot && storeSnapshot.wallet.proxyStoreMode !== "link";');
   expect(app).toContain("<ProxyStoreContext.Provider value={storeSells ? openStore : null}>");
-  expect(app).toContain("wallet={storeSnapshot?.wallet ?? null}");
+  // Agent UI removed: no wallet-fed agent host in the shell.
+  expect(app).not.toContain("AgentHost");
 });
 
 test("the Buy tab view and the app's entry points record their src (wiring in the page and the app)", async () => {

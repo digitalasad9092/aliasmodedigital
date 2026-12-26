@@ -1539,8 +1539,12 @@ export class Launcher {
     const devicePreset = devicePresetById(profile.devicePreset);
     // A mobile/tablet emulation profile opens a device-shaped window; the
     // CDP device-metrics override sets the exact layout viewport and DPR.
+    // The window must not be wider than the viewport (+ ~16px frame):
+    // the override does not scale to the window, so extra width shows as
+    // a blank strip beside the page. The emulation watcher then fits the
+    // outer window to viewport + measured frame exactly.
     const [winW, winH] = isMobilePreset(devicePreset)
-      ? [Math.max(devicePreset!.viewportWidth, 420), Math.min(devicePreset!.viewportHeight + 80, 1200)]
+      ? [devicePreset!.viewportWidth + 16, Math.min(devicePreset!.viewportHeight + 80, 1200)]
       : launchWindowSize(screen.screenWidth, screen.screenHeight, this.windowWidthScale, this.windowHeightScale);
     const args = [
       `--remote-debugging-port=${port}`,

@@ -4,8 +4,6 @@ import { type CSSProperties, Fragment as KeyedFragment, useCallback, useEffect, 
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import "./proxies.css";
-import "./agent.css";
-import { AgentHost } from "./agent.tsx";
 import { ProxiesPage, proxyProblemCount, proxyRequest, useProxyAutoCheck, type ProxyFilter } from "./proxies.tsx";
 import type { ProxyHealth, SavedProxyView } from "../proxy-tools-types.ts";
 import { readPref, writePref } from "./shell-prefs.ts";
@@ -168,7 +166,7 @@ const REFRESH_MS = 3000;
 const PROFILE_PAGE_SIZE = 50;
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help", string> = {
+const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help", string> = {
   profiles: "Profiles",
   bulk: "Bulk Create",
   mobile: "Mobile Profiles",
@@ -177,7 +175,6 @@ const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "scripts" | "settings
   extensions: "Extensions",
   proxies: "Proxies",
   trash: "Trash",
-  agent: "Agent",
   help: "Help & Support",
 };
 
@@ -417,7 +414,6 @@ const ICONS = {
   filter: <path d="M4 5h16l-6 7v6l-4 2v-8z" />,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
   moon: <path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" />,
-  agent: <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>,
   services: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.4 9.1a2.7 2.7 0 015.3.7c0 1.8-2.7 2.2-2.7 3.7" /><path d="M12 16.8v.3" /></>,
   home: <><path d="M4 11l8-7 8 7" /><path d="M6 9.5V20h12V9.5" /><path d="M10 20v-5h4v5" /></>,
@@ -1347,7 +1343,7 @@ function App() {
   // "profiles" is the roster; "settings" replaces it in the same content area
   // rather than opening a dialog — Settings outgrew a modal. New profile and
   // Edit stay dialogs: short forms, and a page felt like too much ceremony.
-  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help">("profiles");
+  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help">("profiles");
   const [scriptRunOpen, setScriptRunOpen] = useState(false);
   const [scriptRunProfiles, setScriptRunProfiles] = useState<UiProfile[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -1544,12 +1540,6 @@ function App() {
   }, []);
   // Offers open the shop on the Proxies page: the quantity is preselected and the shop scrolls into view.
   const [storeRequest, setStoreRequest] = useState({ quantity: 0, key: 0 });
-  // "Ask agent" on the profile list opens the agent panel with these profiles in the composer.
-  const [agentDraft, setAgentDraft] = useState<{ text: string; key: number; send?: boolean }>({ text: "", key: 0 });
-  const askAgent = (picked: UiProfile[]) => {
-    setAgentDraft((current) => ({ text: `Profiles: ${picked.map((profile) => `${profile.name} (${profile.id})`).join(", ")}\n\n`, key: current.key + 1 }));
-  };
-  const sendToAgent = (text: string, send = true) => setAgentDraft((current) => ({ text, key: current.key + 1, send }));
   const openStore = useCallback((quantity: number, src: ProxySrc) => {
     enterStore(src);
     setStoreRequest((current) => ({ quantity, key: current.key + 1 }));
@@ -3542,7 +3532,7 @@ function App() {
       <>
         <main className="onboarding">
         <section className="onboarding-card" aria-labelledby="onboarding-title">
-          <div className="onboarding-brand"><span className="axd-wordmark">AXD</span> AXD Browser <span>by Asad X Digital</span></div>
+          <div className="onboarding-brand"><span className="axd-wordmark">AXD</span> Browser <span>by Asad X Digital</span></div>
           {restartRequired ? (
             <>
               <h1 id="onboarding-title">{appMode?.mode === "cloud" ? t("Switching to Cloud mode") : t("Switching to Local mode")}</h1>
@@ -3762,7 +3752,7 @@ function App() {
           </button>
         )}
         <div className="brandrow">
-          <div className="brand"><span className="axd-wordmark">AXD</span>AXD Browser</div>
+          <div className="brand"><span className="axd-wordmark">AXD</span>Browser</div>
           {appVersion && <span className="appversion" title={appVersion}>{appVersion}</span>}
         </div>
         <p className="brand-tagline navlabel">{t("by Asad X Digital")}</p>
@@ -3806,9 +3796,6 @@ function App() {
           <button type="button" className={`navitem${view === "mobile" ? " active" : ""}`} data-tip={t("Mobile Profiles")} title={t("Mobile Profiles")} onClick={() => setView("mobile")}>
             <Icon name="smartphone" /><span className="navlabel">{t("Mobile Profiles")}</span>
             <span className="cnt">{profiles.filter((profile) => profile.mobileEmulation).length}</span>
-          </button>
-          <button type="button" className={`navitem${view === "agent" ? " active" : ""}`} data-tip={t("Agent")} title={t("Agent")} onClick={() => setView("agent")}>
-            <Icon name="agent" /><span className="navlabel">{t("Agent")}</span>
           </button>
           {isCloudMode && sharedProfiles.length > 0 && <button type="button" className={`navitem${view === "profiles" && sharedOnly ? " active" : ""}`} title={t("Shared with me")} onClick={() => { setGroup("all"); setSharedOnly(true); setDashboardHome(false); setView("profiles"); }}>
             <Icon name="user" /><span className="navlabel">{t("Shared with me")}</span><span className="cnt">{sharedProfiles.length}</span>
@@ -3977,8 +3964,6 @@ function App() {
               ))}
           </nav>
         ) : <h1>{view === "profiles" && dashboardHome ? t("Dashboard") : t(PAGE_TITLES[view])}</h1>}
-        {/* The Agent page puts the open chat's title here. */}
-        {view === "agent" && <span id="agent-head-slot" className="head-slot" />}
         {view === "profiles" && loaded && (
           <span className="pagesub">
             {filtered.length === profiles.length ? t("{count} total", { count: profiles.length }) : t("{filtered} of {total}", { filtered: filtered.length, total: profiles.length })}
@@ -4131,9 +4116,6 @@ function App() {
         <TrashPage key={`trash:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`}
           active={view === "trash"} onChanged={load} folderTree={folders} />
       </>}
-      <AgentHost key={`agent:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`} active={view === "agent"}
-        cloudMode={isCloudMode} owner={cloudAuth?.workspace?.role === "owner"} wallet={storeSnapshot?.wallet ?? null} draft={agentDraft}
-        onReloadWallet={cloudStore.reload} onUseCloud={() => requestModeSwitch("cloud")} onOpenPage={() => setView("agent")} />
       {view === "mobile" ? (
       <div className="workspace">
         <MobileProfilesPage
@@ -4293,9 +4275,6 @@ function App() {
             </button>
             {exportOpen && (
               <div className="moremenu popover below-right" role="menu">
-                <button className="pop-item" role="menuitem" onClick={() => { setExportOpen(false); askAgent(profiles.filter((profile) => selected.has(profile.id))); }}>
-                  <Icon name="agent" className="sm" />{t("Ask agent")}
-                </button>
                 {(!isCloudMode || selectedEditable) && <>
                 <button
                   className="pop-item"
@@ -4719,7 +4698,7 @@ function App() {
         </footer>
       </div>
       ) : view === "scripts" ? (
-      <ScriptsPage onViewRun={() => setScriptRunOpen(true)} onAskAgent={sendToAgent} profiles={profiles} />
+      <ScriptsPage onViewRun={() => setScriptRunOpen(true)} profiles={profiles} />
       ) : view === "extensions" ? (
       <div className="workspace">
         <div className="settingspage">
@@ -5140,7 +5119,7 @@ function App() {
               <ol className="steps">
                 <li>{t("Create a profile from the Dashboard or All profiles, or create many at once with Bulk Create.")}</li>
                 <li>{t("Assign a proxy per profile if you need one, then open the profile — each profile keeps its own storage, cookies and logins.")}</li>
-                <li>{t("Use Groups to organise profiles, Extensions to install add-ons, and Scripts or the Agent to automate repeated work.")}</li>
+                <li>{t("Use Groups to organise profiles, Extensions to install add-ons, and Scripts to automate repeated work.")}</li>
                 <li>{t("Deleted profiles go to Trash first, so you can restore them.")}</li>
               </ol>
               <div className="axd-help-actions">
@@ -5186,7 +5165,7 @@ function App() {
         </div>
       </div>
       ) : null}
-      {/* Every page has a bottom bar: the Agent button gets a fixed slot there and never covers a page control. */}
+      {/* Pages without their own bottom bar get a status bar. */}
       {(view === "proxies" || view === "scripts" || view === "extensions" || view === "trash" || view === "settings" || view === "help") && (
         <footer className="statusbar">
           <span className="stat"><b>{profiles.length}</b> {t("profiles")}</span>
@@ -5988,7 +5967,6 @@ function App() {
         open={scriptRunOpen}
         selectedProfiles={scriptRunProfiles}
         onClose={() => setScriptRunOpen(false)}
-        onAskAgent={sendToAgent}
       />
     </div>
     </ProxyStoreContext.Provider>

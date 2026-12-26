@@ -10,8 +10,11 @@ const logo = readFileSync(join(import.meta.dir, "web", "alias-loop.svg"), "utf8"
 const notice = readFileSync(join(import.meta.dir, "NOTICE"), "utf8");
 
 test("dashboard renders the AXD Browser wordmark branding", () => {
-  expect(app).toContain('<div className="brand"><span className="axd-wordmark">AXD</span>AXD Browser</div>');
-  expect(app).toContain('<span className="axd-wordmark">AXD</span> AXD Browser <span>by Asad X Digital</span>');
+  expect(app).toContain('<div className="brand"><span className="axd-wordmark">AXD</span>Browser</div>');
+  expect(app).toContain('<span className="axd-wordmark">AXD</span> Browser <span>by Asad X Digital</span>');
+  // No doubled AXD in the brand lockup.
+  expect(app).not.toContain('axd-wordmark">AXD</span>AXD');
+  expect(app).not.toContain('axd-wordmark">AXD</span> AXD');
   expect(app).toContain('<p className="footer-mark" aria-hidden="true">AXD Browser</p>');
   expect(styles).toContain(".axd-wordmark");
 });
@@ -686,7 +689,7 @@ test("the dashboard typeface is bundled, never fetched at runtime", () => {
 });
 
 test("New profile and Edit are instant dialogs; Scripts, Settings and Extensions are pages", () => {
-  expect(app).toContain('useState<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help">("profiles")');
+  expect(app).toContain('useState<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help">("profiles")');
   expect(app).toContain("const [showCreate, setShowCreate] = useState(false);");
   expect(app).toContain('aria-labelledby="create-profile-title"');
   expect(app).toContain('aria-labelledby="edit-profile-title"');
@@ -1027,23 +1030,16 @@ test("no Services marketplace page in the AXD shell", () => {
   expect(app).not.toContain("Show Services in the sidebar");
 });
 
-test("Agent page sits under All profiles, takes selected profiles, and tops up through the wallet", () => {
-  const agent = readFileSync(join(import.meta.dir, "web", "agent.tsx"), "utf8");
-  expect(app).toContain('<button type="button" className={`navitem${view === "agent" ? " active" : ""}`} data-tip={t("Agent")} title={t("Agent")} onClick={() => setView("agent")}>');
-  expect(app).toContain('active={view === "agent"}');
-  expect(app).toContain("wallet={storeSnapshot?.wallet ?? null} draft={agentDraft}");
-  expect(app).toContain("askAgent(profiles.filter((profile) => selected.has(profile.id)))");
-  expect(app).toContain("text: `Profiles: ${picked.map((profile) => `${profile.name} (${profile.id})`).join(\", \")}\\n\\n`");
-  // Ask agent opens the side panel in place; the panel can expand to the full page with the same chat.
-  expect(app).toContain('onOpenPage={() => setView("agent")}');
-  expect(agent).toContain("if (!active) setPanelOpen(true);");
-  expect(agent).toContain('className="agent-launcher"');
-  expect(agent).toContain("onClick={() => { setPanelOpen(false); onOpenPage(); }}");
-  // Paused for credits: owners top up in place, members are told who can.
-  expect(agent).toContain("<WalletPanel wallet={wallet} owner={owner}");
-  expect(agent).toContain('t("Ask the workspace owner to add funds.")');
-  expect(agent).toContain('conversation.pauseReason === "credits"');
-  expect(agent).toContain('t("Page content the agent reads is sent to the model you choose.")');
+test("no Agent UI in the AXD shell (removed at user request)", () => {
+  const scripts = readFileSync(join(import.meta.dir, "web", "scripts.tsx"), "utf8");
+  expect(app).not.toContain("AgentHost");
+  expect(app).not.toContain('setView("agent")');
+  expect(app).not.toContain('t("Agent")');
+  expect(app).not.toContain('t("Ask agent")');
+  expect(app).not.toContain("agent.css");
+  expect(scripts).not.toContain("onAskAgent");
+  expect(scripts).not.toContain("Customize with AI");
+  expect(scripts).not.toContain("./agent.tsx");
 });
 
 test("a full proxy string pasted into Host, Port or User fills every proxy field in New profile", () => {
