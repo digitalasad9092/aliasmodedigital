@@ -38,7 +38,7 @@ import { proxyHealth } from "./proxy-pool.ts";
 import { handleTrashRequest } from "./trash.ts";
 import { importInbox, importBuffers, prepareImportBuffers, ProfileImportError, type ImportOverrides } from "./inbox.ts";
 import { hostChromiumRuntime, supportsChromium155Host } from "./aliasmode-chromium.ts";
-import { buildNewProfile, defaultProfileEngine, type NewProfileInput } from "./create.ts";
+import { buildNewProfile, defaultProfileEngine, duplicateProfile, type NewProfileInput } from "./create.ts";
 import { waitForHostGpu } from "./host-gpu.ts";
 import { firefoxGraphicsRenderer } from "./firefox-config.ts";
 import { attachTimezones, lookupExitLocation, type ExitLocation, type FetchLike } from "./geoip.ts";
@@ -1566,7 +1566,7 @@ export async function handleUiRequest(
     (pathname === "/ui/api/import/upload" && req.method === "POST") ||
     (pathname === "/ui/api/groups/rename" && req.method === "POST") ||
     (req.method === "POST" &&
-      /^\/ui\/api\/profiles\/[^/]+\/(open|close|clear-cache|raise|cookies|restore-session|check-fingerprint|new-identity)$/.test(pathname)) ||
+      /^\/ui\/api\/profiles\/[^/]+\/(open|close|clear-cache|raise|cookies|restore-session|check-fingerprint|new-identity|duplicate)$/.test(pathname)) ||
     (pathname === "/ui/api/profiles/cookies" && req.method === "POST");
   const cloudEditorRoute =
     (req.method === "GET" && /^\/ui\/api\/profiles\/[^/]+$/.test(pathname)) ||
@@ -1660,6 +1660,54 @@ export async function handleUiRequest(
       return Response.json({ ok: true, ...(created ?? { id: profile.id }) });
     } catch (e) {
       return Response.json({ ok: false, error: msg(e) }, { status: 400 });
+    }
+  }
+
+  // Duplicate one profile into a new isolated profile (AXD Phase 3): fresh
+  // id and fingerprint seed, copied settings/group/proxy/engine, no cookies.
+  const duplicate = pathname.match(/^\/ui\/api\/profiles\/([^/]+)\/duplicate$/);
+  if (duplicate && req.method === "POST") {
+    try {
+      const rejected = rejectUntrustedJsonMutation(req);
+      if (rejected) return rejected;
+      const id = decodeURIComponent(duplicate[1]!);
+      if (!isSafeProfileId(id)) return Response.json({ ok: false, error: PROFILE_ID_ERROR }, { status: 400 });
+      await waitForHostGpu();
+      if (options.cloudBrowser) {
+        if (!options.cloudConnection) {
+          return Response.json({ ok: false, error: "AliasMode Cloud connection is unavailable" }, { status: 503 });
+        }
+        const editor = new CloudProfileEditor(options.cloudConnection.client, store, options.timezoneFetch);
+        const source = options.cloudBrowser.canEditLive?.(id) === true
+          ? store.getProfile(id)
+          : await editor.loadClosedProfile(id);
+        if (!source) return Response.json({ ok: false, error: "no such profile" }, { status: 404 });
+        const summaries = (await options.cloudConnection.client.listProfiles()).profiles;
+        const copy = duplicateProfile(
+          source,
+          (candidate) => summaries.some((profile) => profile.id === candidate),
+          summaries.map((profile) => profile.name),
+        );
+        const created = await options.cloudBrowser.create(copy);
+        return Response.json({ ok: true, id: created.id, name: copy.name });
+      }
+      const source = remote ? await remote.getProfile(id).catch(() => null) : store.getProfile(id);
+      if (!source) return Response.json({ ok: false, error: "no such profile" }, { status: 404 });
+      const existing = remote ? [] : store.listProfiles();
+      const copy = duplicateProfile(
+        source,
+        (candidate) => candidate === source.id || existing.some((profile) => profile.id === candidate),
+        existing.map((profile) => profile.name),
+      );
+      if (remote) await remote.saveProfile(copy);
+      else store.upsertProfile(copy);
+      launcher.prefetchFirefoxFontPacks?.([copy]);
+      return Response.json({ ok: true, id: copy.id, name: copy.name });
+    } catch (e) {
+      return Response.json(
+        { ok: false, error: msg(e) },
+        { status: options.cloudBrowser ? cloudProfileEditorErrorStatus(e) : 400 },
+      );
     }
   }
 

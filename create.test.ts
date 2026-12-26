@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { buildNewProfile, defaultProfileEngine, defaultScreen, freshIdentity, generateId, hostScreenFloor } from "./create.ts";
+import { buildNewProfile, defaultProfileEngine, defaultScreen, duplicateProfile, duplicateProfileName, freshIdentity, generateId, hostScreenFloor } from "./create.ts";
 import { graphicsIdentity } from "./firefox-config.ts";
 import { deterministicSeed, deriveFingerprintFlags, generateProfileHardware, hostPlatformOs, platformFromUA } from "./fingerprint.ts";
 import { ProfileStore } from "./store.ts";
@@ -336,4 +336,56 @@ test("a new identity keeps a Firefox profile's own language and timezone, never 
   expect(next.locale).toBe("de-DE");
   expect(next.firefox!.config["navigator.language"]).toBe("de-DE");
   expect(next.firefox!.config.timezone).toBe("Europe/Berlin");
+});
+
+test("duplicateProfileName appends copy and skips names already in use", () => {
+  expect(duplicateProfileName("Shop 1", [])).toBe("Shop 1 copy");
+  expect(duplicateProfileName("Shop 1", ["shop 1 copy"])).toBe("Shop 1 copy 2");
+  expect(duplicateProfileName("Shop 1", ["Shop 1 copy", "Shop 1 copy 2"])).toBe("Shop 1 copy 3");
+  expect(duplicateProfileName("  ", [])).toBe("Profile copy");
+});
+
+test("duplicateProfile copies settings into a new isolated profile without cookies or the old seed", () => {
+  const source = buildNewProfile({
+    engine: "chromium", name: "Shop 1", group: "E-commerce", platform: "amazon.com",
+    screen: "1536x864", platformOs: "windows", username: "seller", password: "pw",
+    proxy: { type: "socks5", host: "1.2.3.4", port: "1080", user: "u", pass: "p" },
+    timezone: "Europe/London", locale: "en-GB",
+  }, () => false);
+  source.timezone = "Europe/London";
+  source.locale = "en-GB";
+  source.cookies = [{ name: "session", value: "secret", domain: "amazon.com", path: "/" }];
+  source.seeded = true;
+  source.tags = ["priority"];
+  source.extensions = ["ext-1"];
+  source.customNo = "42";
+  const copy = duplicateProfile(source, (id) => id === source.id, [source.name]);
+  expect(copy.id).not.toBe(source.id);
+  expect(copy.name).toBe("Shop 1 copy");
+  expect(copy.group).toBe("E-commerce");
+  expect(copy.platform).toBe("amazon.com");
+  expect(copy.engine).toBe("chromium");
+  expect(copy.platformOs).toBe("windows");
+  expect(copy.screenWidth).toBe(1536);
+  expect(copy.screenHeight).toBe(864);
+  expect(copy.proxy).toEqual(source.proxy);
+  expect(copy.proxy).not.toBe(source.proxy);
+  expect(copy.timezone).toBe("Europe/London");
+  expect(copy.locale).toBe("en-GB");
+  expect(copy.tags).toEqual(["priority"]);
+  expect(copy.extensions).toEqual(["ext-1"]);
+  // Isolation: fresh identity, no session, no serial.
+  expect(copy.fingerprintSeed).not.toBe(source.fingerprintSeed);
+  expect(copy.cookies).toEqual([]);
+  expect(copy.seeded).toBe(false);
+  expect(copy.customNo ?? "").toBe("");
+});
+
+test("duplicateProfile keeps a Firefox profile on Firefox with a fresh config", () => {
+  const source = buildNewProfile({ engine: "firefox", name: "Fox", platformOs: "macos", screen: "1440x900" }, () => false, undefined, "");
+  const copy = duplicateProfile(source, () => false, [], "");
+  expect(copy.engine).toBe("firefox");
+  expect(copy.firefox).toBeDefined();
+  expect(copy.fingerprintSeed).not.toBe(source.fingerprintSeed);
+  expect(copy.name).toBe("Fox copy");
 });

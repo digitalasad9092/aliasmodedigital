@@ -715,11 +715,11 @@ test("the dashboard typeface is bundled, never fetched at runtime", () => {
 });
 
 test("New profile and Edit are instant dialogs; Scripts, Settings and Extensions are pages", () => {
-  expect(app).toContain('useState<"profiles" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles")');
+  expect(app).toContain('useState<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles")');
   expect(app).toContain("const [showCreate, setShowCreate] = useState(false);");
   expect(app).toContain('aria-labelledby="create-profile-title"');
   expect(app).toContain('aria-labelledby="edit-profile-title"');
-  expect(app).toContain('const closeCreate = () => {\n    resetCreateProxyCheck();\n    setShowCreate(false);');
+  expect(app).toContain("const closeCreate = () => {\n    resetCreateProxyCheck();\n    setCreateStep(0);\n    setShowCreate(false);");
   expect(app).toContain("PAGE_TITLES[view]");
   // Edit opens on the click — the detail fetch fills the dialog in when it
   // lands, and a stale response for an abandoned dialog is discarded.
@@ -1139,13 +1139,30 @@ test("AXD sidebar, device tabs and Browser/Device/Status columns (Phase 2)", () 
   expect(app).toContain('{ key: "status", label: "Status", sort: true, width: 104 }');
   expect(app).toContain("{deviceOsLabel(p)}");
   expect(app).toContain('className="status-pill running"');
-  // No dead nav items for later-phase features.
+  // No dead nav items for later-phase features. Bulk Create arrived in
+  // Phase 3 with a real screen behind it.
   expect(app).not.toContain('t("Mobile Profiles")');
-  expect(app).not.toContain('t("Bulk Create")');
+  expect(app).toContain('t("Bulk Create")');
+  expect(app).toContain('setView("bulk")');
   expect(app).not.toContain('t("Device Presets")');
   expect(app).not.toContain('t("Account & Subscription")');
   // Sapphire design system: deep-blue sidebar, electric primary, light default.
   expect(styles).toContain("linear-gradient(180deg, #04163c 0%, #062a6e 55%, #0a3f9e 130%)");
   expect(styles).toContain(".axd-stat {");
   expect(styles).toContain(".axd-device-tab.active {");
+});
+
+
+test("AXD Phase 3: wizard steps, review and duplicate action are wired", () => {
+  expect(app).toContain("<WizardSteps step={createStep}");
+  expect(app).toContain("<WizardSteps step={editStep}");
+  expect(app).toContain("createReviewSummary(form)");
+  expect(app).toContain("editReviewSummary(editForm, editEngine)");
+  expect(app).toContain("validateCreateStep(createStep, form)");
+  expect(app).toContain("validateEditStep(editStep, editForm)");
+  expect(app).toContain('t("Duplicate profile")');
+  expect(app).toContain("duplicateProfile(profile.id)");
+  expect(app).toContain("<BulkCreatePage");
+  expect(styles).toContain(".axd-wizard-steps {");
+  expect(styles).toContain(".axd-bulk-card {");
 });

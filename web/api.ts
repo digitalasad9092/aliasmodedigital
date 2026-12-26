@@ -616,6 +616,11 @@ export async function newProfileIdentity(id: string): Promise<any> {
   const path = `/ui/api/profiles/${encodeURIComponent(id)}/new-identity`;
   return apiJson(await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }), path);
 }
+/** Duplicate a profile into a new isolated profile: fresh id/seed, copied settings, no cookies. */
+export async function duplicateProfile(id: string): Promise<any> {
+  const path = `/ui/api/profiles/${encodeURIComponent(id)}/duplicate`;
+  return apiJson(await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }), path);
+}
 /** Opens the AliasMode fingerprint test (`page`: en, ru or zh-cn) in a new tab of a running profile. */
 export async function checkFingerprint(id: string, page: string): Promise<any> {
   const path = `/ui/api/profiles/${encodeURIComponent(id)}/check-fingerprint`;

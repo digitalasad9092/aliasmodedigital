@@ -5594,3 +5594,42 @@ test("Cloud support API reports an older Cloud as unavailable and passes error c
     expect(offline!.status).toBe(503);
   } finally { s.close(); }
 });
+
+test("duplicate route creates an isolated copy without cookies (AXD Phase 3)", async () => {
+  const s = store();
+  const source = s.getProfile("k1d0cd11")!;
+  expect(source.cookies.length).toBeGreaterThan(0);
+  const launcher: any = { prefetchFirefoxFontPacks: () => {} };
+  const duplicate = () => handleUiRequest(
+    new Request("http://x/ui/api/profiles/k1d0cd11/duplicate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }),
+    launcher,
+    s,
+  );
+  const first = await (await duplicate())!.json();
+  expect(first.ok).toBe(true);
+  expect(first.id).not.toBe("k1d0cd11");
+  expect(first.name).toBe("sophia copy");
+  const copy = s.getProfile(first.id)!;
+  expect(copy.group).toBe(source.group);
+  expect(copy.proxy).toEqual(source.proxy);
+  expect(copy.cookies).toEqual([]);
+  expect(copy.fingerprintSeed).not.toBe(source.fingerprintSeed);
+  // A second duplicate gets the next free name instead of colliding.
+  const second = await (await duplicate())!.json();
+  expect(second.name).toBe("sophia copy 2");
+  const missing = await handleUiRequest(
+    new Request("http://x/ui/api/profiles/nope123/duplicate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }),
+    launcher,
+    s,
+  );
+  expect(missing!.status).toBe(404);
+  s.close();
+});

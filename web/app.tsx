@@ -19,6 +19,7 @@ import { CartIcon, ProxyProviderOffer, ProxyStoreContext, proxyOfferUrl, type Pr
 import { ReplacementBuy, StorePage, useCloudStore } from "./store.tsx";
 import { trackStoreEvent, useStoreEvents } from "./store-events.ts";
 import { TrashPage } from "./trash.tsx";
+import { BulkCreatePage } from "./bulk-create.tsx";
 import { parsePastedProxy } from "./proxy-input.ts";
 import { RunOnOpenField, ScriptRunPanel, ScriptsPage } from "./scripts.tsx";
 import { I18nProvider, availableLanguages, languageNativeName, useTranslation } from "./i18n.tsx";
@@ -28,6 +29,7 @@ import { localeTimezoneMismatch } from "../profile-locale.ts";
 import { folderTree, folderScope, type FolderInfo } from "../folders.ts";
 import { THEME_KEY, readThemeChoice, themeCookie, type ThemeChoice } from "./theme.ts";
 import { dashboardStats, deviceOsLabel, matchesDeviceFilter, type DeviceFilter } from "./dashboard-stats.ts";
+import { WIZARD_STEPS, validateCreateStep, validateEditStep, createReviewSummary, editReviewSummary, type WizardStep, type ReviewRow } from "./profile-wizard.ts";
 import {
   type UiProfile,
   type HealthSource,
@@ -98,6 +100,7 @@ import {
   moveProfiles,
   deleteProfiles,
   createProfile,
+  duplicateProfile,
   fetchProfileEdit,
   updateProfile,
   refreshProfileTimezone,
@@ -170,8 +173,9 @@ const REFRESH_MS = 3000;
 const PROFILE_PAGE_SIZE = 50;
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const PAGE_TITLES: Record<"profiles" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent", string> = {
+const PAGE_TITLES: Record<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent", string> = {
   profiles: "Profiles",
+  bulk: "Bulk Create",
   scripts: "Scripts",
   settings: "Settings",
   extensions: "Extensions",
@@ -1311,6 +1315,42 @@ function ProxyCheckFeedback({ hasProxy, state }: { hasProxy: boolean; state: Pro
   );
 }
 
+/** AXD Phase 3 wizard chrome: Basics → Browser/Device → Proxy → Review. */
+function WizardSteps({ step, onStep }: { step: WizardStep; onStep: (step: WizardStep) => void }) {
+  const { t } = useTranslation();
+  return (
+    <ol className="axd-wizard-steps" aria-label={t("Profile setup steps")}>
+      {WIZARD_STEPS.map((label, index) => (
+        <li key={label} className={index === step ? "active" : index < step ? "done" : ""}>
+          <button
+            type="button"
+            disabled={index > step}
+            aria-current={index === step ? "step" : undefined}
+            onClick={() => onStep(index as WizardStep)}
+          >
+            <span className="axd-wizard-dot">{index < step ? <Icon name="check" className="sm" /> : index + 1}</span>
+            <span>{t(label)}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function WizardReview({ rows }: { rows: ReviewRow[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="axd-wizard-review">
+      <p className="hint">{t("Check the configuration, then confirm. You can go back to any step to change it.")}</p>
+      <dl>
+        {rows.map((row) => (
+          <div key={row.label}><dt>{t(row.label)}</dt><dd>{row.value}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 function App() {
   const { t, language, setLanguage } = useTranslation();
   const confirm = useConfirm();
@@ -1337,10 +1377,11 @@ function App() {
   // "profiles" is the roster; "settings" replaces it in the same content area
   // rather than opening a dialog — Settings outgrew a modal. New profile and
   // Edit stay dialogs: short forms, and a page felt like too much ceremony.
-  const [view, setView] = useState<"profiles" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles");
+  const [view, setView] = useState<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles");
   const [scriptRunOpen, setScriptRunOpen] = useState(false);
   const [scriptRunProfiles, setScriptRunProfiles] = useState<UiProfile[]>([]);
   const [showCreate, setShowCreate] = useState(false);
+  const [createStep, setCreateStep] = useState<WizardStep>(0);
   const [createProxyOpen, setCreateProxyOpen] = useState(false);
   /** Saved proxies that no profile uses, for the New profile form, and the one the form took. */
   const [savedProxies, setSavedProxies] = useState<SavedProxyView[]>([]);
@@ -1436,6 +1477,7 @@ function App() {
   const [proxyPasteOk, setProxyPasteOk] = useState<string | null>(null);
   // Edit modal + bulk export/update + group rename
   const [editId, setEditId] = useState<string | null>(null);
+  const [editStep, setEditStep] = useState<WizardStep>(0);
   const [editExpectedVersion, setEditExpectedVersion] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<Record<string, string>>({});
   const [editInitialFingerprint, setEditInitialFingerprint] = useState<Record<string, string>>({});
@@ -2861,10 +2903,12 @@ function App() {
     setCreateProxyOpen(profiles.some((profile) => !!profile.proxy) || savedProxyCount > 0);
     setPickedSavedProxy(""); setSavedProxies([]);
     if (savedProxyCount > 0 && !appMode?.legacyRemote) void loadSavedProxies();
+    setCreateStep(0);
     setShowCreate(true);
   };
   const closeCreate = () => {
     resetCreateProxyCheck();
+    setCreateStep(0);
     setShowCreate(false);
     setForm(BLANK_FORM);
     setProxyPaste("");
@@ -2928,7 +2972,17 @@ function App() {
       }
     }
   };
+  const nextCreateStep = () => {
+    const errors = validateCreateStep(createStep, form);
+    if (errors.length) { setCreateErr(errors.join(" ")); return; }
+    setCreateErr(null);
+    setCreateStep((step) => Math.min(3, step + 1) as WizardStep);
+  };
   const submitCreate = async () => {
+    for (const step of [0, 1, 2] as WizardStep[]) {
+      const errors = validateCreateStep(step, form);
+      if (errors.length) { setCreateStep(step); setCreateErr(errors.join(" ")); return; }
+    }
     setCreating(true);
     setCreateErr(null);
     try {
@@ -2985,6 +3039,7 @@ function App() {
     resetEditProxyCheck();
     setActionErr(null);
     editFetchId.current = id;
+    setEditStep(0);
     setEditId(id);
     setEditForm({});
     setEditInitialFingerprint({});
@@ -3112,8 +3167,18 @@ function App() {
       if (editFetchId.current === id && generation === editProxyCheckGeneration.current) setTimezoneBusy(false);
     }
   };
+  const nextEditStep = () => {
+    const errors = validateEditStep(editStep, editForm);
+    if (errors.length) { setEditErr(errors.join(" ")); return; }
+    setEditErr(null);
+    setEditStep((step) => Math.min(3, step + 1) as WizardStep);
+  };
   const saveEdit = async () => {
     if (!editId) return;
+    for (const step of [0, 1, 2] as WizardStep[]) {
+      const errors = validateEditStep(step, editForm);
+      if (errors.length) { setEditStep(step); setEditErr(errors.join(" ")); return; }
+    }
     const fingerprintEdits = Object.fromEntries(Object.entries(editInitialFingerprint)
       .filter(([key, value]) => editForm[key] !== value)
       .map(([key]) => [key, editForm[key] ?? ""]));
@@ -3368,6 +3433,25 @@ function App() {
     setBusy((b) => { const n = { ...b }; ids.forEach((id) => delete n[id]); return n; });
     if (failed.length) setActionErr(`${ids.length - failed.length} converted; ${failed.length} failed — ${failed.join("; ")}`);
     else flash(`Converted ${ids.length} mobile persona(s) to stable desktop personas`);
+  };
+
+  // ---- Duplicate one profile (AXD Phase 3) ----
+  const duplicateRow = async (profile: UiProfile) => {
+    setActionErr(null);
+    setBusy((b) => ({ ...b, [profile.id]: true }));
+    try {
+      const r = await duplicateProfile(profile.id);
+      if (r.ok) {
+        await load();
+        flash(`Duplicated as "${r.name}" — fresh identity, cookies were not copied`);
+      } else {
+        setActionErr(r.error || "duplicate failed");
+      }
+    } catch (e) {
+      setActionErr(String(e));
+    } finally {
+      setBusy((b) => { const n = { ...b }; delete n[profile.id]; return n; });
+    }
   };
 
   // ---- Export selected → file ----
@@ -3770,6 +3854,9 @@ function App() {
             <Icon name="profiles" /><span className="navlabel">{t("All profiles")}</span>
             <span className="cnt">{profiles.length}</span>
           </button>
+          <button type="button" className={`navitem${view === "bulk" ? " active" : ""}`} data-tip={t("Bulk Create")} title={t("Bulk Create")} onClick={() => setView("bulk")}>
+            <Icon name="profiles" /><span className="navlabel">{t("Bulk Create")}</span>
+          </button>
           <button type="button" className={`navitem${view === "agent" ? " active" : ""}`} data-tip={t("Agent")} title={t("Agent")} onClick={() => setView("agent")}>
             <Icon name="agent" /><span className="navlabel">{t("Agent")}</span>
           </button>
@@ -4150,7 +4237,21 @@ function App() {
       {/* Never on the Agent page, where the credit notice lives. */}
       {supportPrompt.visible && !supportSource && view !== "agent" && !telegramPrompt.visible && <SupportPromptCard bonusCents={supportBonusCents(tiersOf(support.state), DEFAULT_SUPPORT_CENTS)}
         onSupport={() => { supportPrompt.hide(); setSupportSource("prompt-card"); }} onSnooze={supportPrompt.snooze} />}
-      {view === "profiles" ? (
+      {view === "bulk" ? (
+      <div className="workspace">
+        <BulkCreatePage
+          active={view === "bulk"}
+          groups={editableGroups}
+          allowCreateGroup={!isCloudMode}
+          defaultEngine={appMode?.defaultEngine ?? "chromium"}
+          defaultChromiumRuntime={appMode?.defaultChromiumRuntime ?? ""}
+          legacyRemote={!!appMode?.legacyRemote}
+          canEdit={canEditCloud}
+          onCreated={load}
+          onOpenProfiles={() => selectFolder("all")}
+        />
+      </div>
+      ) : view === "profiles" ? (
       <div className="workspace">
         {dashboardHome && !sharedOnly && (
           <section className="axd-dashboard" aria-label={t("Dashboard")}>
@@ -4568,6 +4669,15 @@ function App() {
                                   disabled={busy[p.id]}
                                   onClick={() => startNewIdentity(p)}
                                 ><Icon name="refresh" className="sm" />{t("New identity")}</button>
+                              )}
+                              {canEditRow && (
+                                <button
+                                  className="pop-item"
+                                  role="menuitem"
+                                  aria-label={t("Duplicate {profile}", { profile: p.name })}
+                                  disabled={busy[p.id]}
+                                  onClick={() => void duplicateRow(p)}
+                                ><Icon name="copy" className="sm" />{t("Duplicate profile")}</button>
                               )}
                               {canEditRow && (
                                 <button
@@ -5234,7 +5344,9 @@ function App() {
               <button type="button" className="modal-close" aria-label={t("Close")} onClick={closeCreate}><Icon name="close" className="sm" /></button>
             </div>
             <div className="modal-body">
-              {createErr && <div className="modal-err"><Icon name="alert" className="sm" />{createErr}</div>}
+              <WizardSteps step={createStep} onStep={setCreateStep} />
+              {createErr && <div className="modal-err" role="alert"><Icon name="alert" className="sm" />{createErr}</div>}
+              {createStep === 0 && (<>
               <div className="fld-row">
                 <label className="fld grow">
                   <span>{t("Name")}</span>
@@ -5263,6 +5375,8 @@ function App() {
                   <PlatformPicker value={form.platform} onChange={(v) => setF("platform", v)} />
                 </label>
               </div>
+              </>)}
+              {createStep === 1 && (<>
               <div className="browser-options" role="radiogroup" aria-label={t("Browser")}>
                 {([
                   {
@@ -5302,6 +5416,8 @@ function App() {
                     : t("Downloads once (about 215 MB) on each computer that opens it.")}</small>
                 </label>
               )}
+              </>)}
+              {createStep === 2 && (<>
               <details className="fingerprint-settings" open={createProxyOpen} onToggle={(event) => setCreateProxyOpen(event.currentTarget.open)}>
                 <summary>
                   <span>{t("Proxy")}</span>
@@ -5373,6 +5489,8 @@ function App() {
                 </div>
               </details>
               <ProxyCheckFeedback hasProxy={createHasProxy} state={createProxyCheck} />
+              </>)}
+              {createStep === 1 && (<>
               {!appMode?.legacyRemote && (
                 <FingerprintPresetPicker
                   presets={presets}
@@ -5398,10 +5516,15 @@ function App() {
                   <span>{t("Save proxy traffic: block images")}</span>
                 </label>
               )}
+              </>)}
+              {createStep === 3 && <WizardReview rows={createReviewSummary(form)} />}
             </div>
             <div className="modal-foot">
               <button className="btn ghost" onClick={closeCreate}>{t("Cancel")}</button>
-              <button className="btn primary" disabled={creating} onClick={submitCreate}>{creating ? t("Creating…") : t("Create profile")}</button>
+              {createStep > 0 && <button className="btn" disabled={creating} onClick={() => { setCreateErr(null); setCreateStep((step) => Math.max(0, step - 1) as WizardStep); }}>{t("Back")}</button>}
+              {createStep < 3
+                ? <button className="btn primary" disabled={creating} onClick={nextCreateStep}>{t("Continue")}</button>
+                : <button className="btn primary" disabled={creating} onClick={submitCreate}>{creating ? t("Creating…") : t("Create profile")}</button>}
             </div>
           </div>
         </div>
@@ -5417,7 +5540,8 @@ function App() {
               <button type="button" className="modal-close" aria-label="Close" onClick={closeEdit}><Icon name="close" className="sm" /></button>
             </div>
             <div className="modal-body">
-              {editErr && <div className="modal-err"><Icon name="alert" className="sm" />{editErr}</div>}
+              {!editLoading && <WizardSteps step={editStep} onStep={setEditStep} />}
+              {editErr && <div className="modal-err" role="alert"><Icon name="alert" className="sm" />{editErr}</div>}
               {editLoading ? (
                 <p className="hint" role="status">{t("Loading profile…")}</p>
               ) : (
@@ -5445,6 +5569,7 @@ function App() {
                       </button>
                     </div>
                   )}
+                  {editStep === 0 && (<>
                   <div className="fld-row">
                     <label className="fld grow">
                       <span>{t("Name")}</span>
@@ -5486,6 +5611,8 @@ function App() {
                       }}><Icon name="close" className="sm" /></button>
                     </div>
                   )}
+                  </>)}
+                  {editStep === 1 && (
                   <label className="fld">
                     <span>{t("Browser")}</span>
                     <input value={editEngine ? browserLabel(editEngine, editChromiumRuntime) : ""} readOnly className="ro" />
@@ -5494,11 +5621,15 @@ function App() {
                       : t("CDP, PDF, and Chrome extensions are available.")}</small>}
                     {editEngine === "chromium" && !editChromiumRuntime && <small>{t(CLOAKBROWSER_NOTE)}</small>}
                   </label>
+                  )}
+                  {editStep === 0 && (<>
                   <label className="fld">
                     <span>{t("Tags")} <span className="muted">{t("(comma-separated)")}</span></span>
                     <input value={editForm.tags ?? ""} placeholder="warmup, us, priority" onChange={(e) => setEF("tags", e.target.value)} />
                   </label>
                   <RunOnOpenField profileId={editId} />
+                  </>)}
+                  {editStep === 2 && (<>
                   <div className="fld-row">
                     <label className="fld type">
                       <span>{t("Proxy type")}</span>
@@ -5579,6 +5710,8 @@ function App() {
                     )}
                     </div>
                   </details>
+                  </>)}
+                  {editStep === 1 && (<>
                   {editEngine && !appMode?.legacyRemote && (
                     <FingerprintPresetPicker
                       key={editId}
@@ -5632,12 +5765,17 @@ function App() {
                     {t("Cookies and locked fingerprint values are preserved. Only editable fields change.")}
                     {t(" Extensions load when the browser opens.")}
                   </p>
+                  </>)}
+                  {editStep === 3 && <WizardReview rows={editReviewSummary(editForm, editEngine)} />}
                 </>
               )}
             </div>
             <div className="modal-foot">
               <button className="btn ghost" onClick={closeEdit}>{t("Cancel")}</button>
-              <button className="btn primary" disabled={editSaving || editLoading || timezoneBusy} onClick={saveEdit}>{editSaving ? t("Saving…") : t("Save changes")}</button>
+              {editStep > 0 && <button className="btn" disabled={editSaving || editLoading} onClick={() => { setEditErr(null); setEditStep((step) => Math.max(0, step - 1) as WizardStep); }}>{t("Back")}</button>}
+              {editStep < 3
+                ? <button className="btn primary" disabled={editSaving || editLoading || timezoneBusy} onClick={nextEditStep}>{t("Continue")}</button>
+                : <button className="btn primary" disabled={editSaving || editLoading || timezoneBusy} onClick={saveEdit}>{editSaving ? t("Saving…") : t("Save changes")}</button>}
             </div>
           </div>
         </div>

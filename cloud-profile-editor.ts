@@ -197,6 +197,16 @@ export class CloudProfileEditor {
     return authoritative.profile.version;
   }
 
+  /** The full closed Cloud profile, for operations that build a new profile from it (duplicate). */
+  async loadClosedProfile(profileId: string): Promise<Profile> {
+    assertSafeProfileId(profileId);
+    const authoritative = await this.cloud.getProfile(profileId);
+    this.assertClosed(profileId, authoritative.profile.activeOpens.length);
+    const { profile } = decodePortableProfile(authoritative.payload);
+    if (profile.id !== profileId) throw new Error("Cloud returned a mismatched profile payload");
+    return profile;
+  }
+
   async get(profileId: string): Promise<CloudProfileEditView> {
     assertSafeProfileId(profileId);
     const authoritative = await this.cloud.getProfile(profileId);

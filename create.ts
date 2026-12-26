@@ -262,3 +262,76 @@ export function withDefaultBrowser(profile: Profile, gpuVendor = newProfileGpuVe
   syncFirefoxTimezone(imported);
   return completeProfileFingerprint(imported);
 }
+
+/** "Shop 1" → "Shop 1 copy", then "Shop 1 copy 2", … skipping names in use. */
+export function duplicateProfileName(name: string, existingNames: Iterable<string>): string {
+  const taken = new Set([...existingNames].map((value) => value.trim().toLowerCase()));
+  const base = name.trim() || "Profile";
+  const first = `${base} copy`;
+  if (!taken.has(first.toLowerCase())) return first;
+  for (let n = 2; ; n++) {
+    const candidate = `${base} copy ${n}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+/**
+ * Duplicate a profile as a brand-new, isolated profile (AXD Phase 3).
+ *
+ * Copied: name (with a " copy" suffix), group, account platform, engine and
+ * Chromium runtime, device platform, screen, proxy, timezone/locale (and
+ * their manual flags), block-media, tags, extensions and the stored
+ * account credentials — it is the operator's own profile, duplicated on
+ * purpose.
+ *
+ * NOT copied: cookies/session (the copy starts logged out, with its own
+ * storage), the fingerprint seed/identity (a fresh seed is generated, so
+ * the copy is a distinct browser identity), measured/expected fingerprints,
+ * display scale, the custom NO. serial, and any quarantined proxy error.
+ */
+export function duplicateProfile(
+  source: Profile,
+  exists: (id: string) => boolean,
+  existingNames: Iterable<string> = [],
+  gpuVendor = newProfileGpuVendor(),
+): Profile {
+  const engine = source.engine ?? "chromium";
+  const fresh = buildNewProfile({
+    engine,
+    ...(engine === "chromium" ? { chromiumRuntime: source.chromiumRuntime ?? "cloakbrowser" } : {}),
+    name: duplicateProfileName(source.name, existingNames),
+    group: source.group,
+    platform: source.platform ?? "",
+    screen: `${source.screenWidth}x${source.screenHeight}`,
+    platformOs: engine === "firefox" ? firefoxPersonaOs(source) : source.platformOs,
+    username: source.username,
+    password: source.password,
+    email: source.email ?? "",
+    emailPassword: source.emailPassword ?? "",
+    twofa: source.twofa,
+    proxy: source.proxy ? { ...source.proxy } : null,
+    ...(source.timezone ? { timezone: source.timezone } : {}),
+    ...(source.locale ? { locale: source.locale } : {}),
+  }, exists, undefined, gpuVendor);
+  const copy: Profile = {
+    ...fresh,
+    // buildNewProfile already minted a fresh id, seed and engine identity;
+    // carry over the settings it does not accept as input.
+    // buildNewProfile takes timezone/locale only as later fingerprint edits,
+    // so carry the source values over explicitly.
+    ...(source.timezone ? { timezone: source.timezone } : {}),
+    ...(source.locale ? { locale: source.locale } : {}),
+    ...(source.blockMedia ? { blockMedia: true as const } : {}),
+    ...(source.timezoneManual ? { timezoneManual: true } : {}),
+    ...(source.localeManual ? { localeManual: true } : {}),
+    ...(source.extensions?.length ? { extensions: [...source.extensions] } : {}),
+    ...(source.tags?.length ? { tags: [...source.tags] } : {}),
+    cookies: [],
+    seeded: false,
+  };
+  if (copy.firefox && source.timezone) {
+    const { timezone: _host, ...config } = copy.firefox.config;
+    copy.firefox = { ...copy.firefox, config: { ...config, timezone: source.timezone } };
+  }
+  return completeProfileFingerprint(copy);
+}
