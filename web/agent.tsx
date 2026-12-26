@@ -588,7 +588,7 @@ function AgentChat({ agent, compact, cloudMode, canTopUp, onAddFunds, onUseCloud
         {empty ? <div className="agent-empty">
           <span className="agent-empty-mark"><Glyph name="sparkle" /></span>
           <h2>{t("What should the agent do?")}</h2>
-          <p>{t("The agent opens your profiles, browses like you and reports back. It keeps working in the background while you use AliasMode.")}</p>
+          <p>{t("The agent opens your profiles, browses like you and reports back. It keeps working in the background while you use AXD Browser.")}</p>
           {compact && suggestions}
           {compact && cloudCard}
         </div> : <>

@@ -2337,3 +2337,58 @@ td.col-browser, td.col-device, td.col-status { overflow: hidden; text-overflow: 
 .axd-preset-card dt { color: var(--muted); }
 .axd-preset-card dd { margin: 0; font-weight: 600; }
 .axd-preset-ua { margin: 0; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ============================================================================
+   AXD Phase 5 — remaining desktop screens.
+   Proxies, Scripts, Extensions, Agent/Automation, Services, Trash, Support,
+   Settings and Help share the Phase 2 sapphire card language: white/sapphire
+   surfaces in light mode, matching dark surfaces, electric-blue primaries,
+   soft shadows, consistent headers, tables, empty states and modals.
+   ========================================================================== */
+.scripts-page, .agent-page, .axd-help { background: linear-gradient(180deg, var(--surface-sunken), var(--surface) 220px); }
+.tools-intro, .agent-empty {
+  border: 1px solid var(--accent-line); border-radius: 20px;
+  background:
+    radial-gradient(520px 240px at 92% -40%, rgba(47, 139, 255, .30), transparent 65%),
+    linear-gradient(120deg, var(--accent-soft), var(--surface) 64%);
+  box-shadow: var(--sh-sm);
+}
+.tools-intro { padding: 20px 22px; }
+.tools-eyebrow { color: var(--accent-ink); font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+.tools-intro h2 { font-size: 21px; font-weight: 750; }
+.tools-panel, .script-library, .scripts-list, .tg-card {
+  border-radius: var(--r-lg); box-shadow: var(--sh-sm);
+}
+.tools-panel-head h3, .settings-card > header h2 { font-weight: 700; }
+.tools-stats { background: linear-gradient(180deg, var(--accent-soft), var(--surface-sunken)); }
+.tools-stats strong { color: var(--accent-ink); }
+.tools-empty, .emptystate { border-radius: var(--r-lg); }
+.tools-empty-symbol, .emptystate .glyph {
+  color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line);
+}
+table th { color: var(--muted); font-weight: 700; letter-spacing: .02em; }
+table tbody tr { transition: background .12s var(--ease, ease); }
+table tbody tr:hover { background: var(--surface-hover); }
+.chip { border-radius: var(--r-pill); }
+.modal { border-radius: 18px; box-shadow: var(--sh-modal); }
+.modal-head { font-weight: 750; }
+.toast, .notice, .tools-notice { border-radius: var(--r-md); box-shadow: var(--sh-sm); }
+.axd-filterbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.axd-filterbar .searchfield { flex: 1 1 220px; }
+.axd-path { max-width: 62%; overflow-wrap: anywhere; text-align: right; font-size: 11.5px; }
+.axd-help-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.axd-help-hero {
+  border-color: var(--accent-line);
+  background:
+    radial-gradient(520px 240px at 92% -40%, rgba(47, 139, 255, .30), transparent 65%),
+    linear-gradient(120deg, var(--accent-soft), var(--surface) 64%);
+}
+.extrow { border-radius: var(--r-md); transition: background .12s var(--ease, ease); }
+.extrow:hover { background: var(--surface-hover); }
+.agent-composer, .script-detail { border-radius: var(--r-lg); box-shadow: var(--sh-sm); }
+@media (max-width: 860px) {
+  .tools-intro { flex-direction: column; align-items: flex-start; }
+  .tools-stats { grid-template-columns: repeat(2, 1fr); }
+  .axd-path { max-width: 100%; text-align: left; }
+  .settings-row { flex-wrap: wrap; gap: 6px; }
+}

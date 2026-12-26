@@ -175,7 +175,7 @@ const REFRESH_MS = 3000;
 const PROFILE_PAGE_SIZE = 50;
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent", string> = {
+const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent" | "help", string> = {
   profiles: "Profiles",
   bulk: "Bulk Create",
   mobile: "Mobile Profiles",
@@ -187,6 +187,7 @@ const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "presets" | "scripts"
   trash: "Trash",
   services: "Services",
   agent: "Agent",
+  help: "Help & Support",
 };
 
 const SETTINGS_TABS = [
@@ -1363,7 +1364,6 @@ function App() {
   const [localFolders, setLocalFolders] = useState<FolderInfo[]>([]);
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(readCollapsedFolders);
   const [folderQuery, setFolderQuery] = useState("");
-  const [helpMenu, setHelpMenu] = useState<{ left: number; bottom: number } | null>(null);
   const [sharedOnly, setSharedOnly] = useState(false);
   const [folderMenu, setFolderMenu] = useState<string | null>(null);
   const [folderMenuPosition, setFolderMenuPosition] = useState({ left: 0, top: 0 });
@@ -1381,7 +1381,7 @@ function App() {
   // "profiles" is the roster; "settings" replaces it in the same content area
   // rather than opening a dialog — Settings outgrew a modal. New profile and
   // Edit stay dialogs: short forms, and a page felt like too much ceremony.
-  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles");
+  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent" | "help">("profiles");
   const [scriptRunOpen, setScriptRunOpen] = useState(false);
   const [scriptRunProfiles, setScriptRunProfiles] = useState<UiProfile[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -1419,6 +1419,7 @@ function App() {
   const [appVersion, setAppVersion] = useState("");
   const [closeToTray, setCloseToTray] = useState<"ask" | "tray" | "quit" | null>(null);
   const [logDir, setLogDir] = useState<string | undefined>(undefined);
+  const [dataRoot, setDataRoot] = useState("");
   const [diskSpace, setDiskSpace] = useState<DiskSpace | null>(null);
   const [diskWarningDismissed, setDiskWarningDismissed] = useState(false);
   const [logView, setLogView] = useState<{ file: string; content: string } | null>(null);
@@ -1518,6 +1519,8 @@ function App() {
   const [extInstallBusy, setExtInstallBusy] = useState(false);
   const [extBusy, setExtBusy] = useState(false);
   const [extErr, setExtErr] = useState<string | null>(null);
+  const [extQuery, setExtQuery] = useState("");
+  const [extEngineFilter, setExtEngineFilter] = useState<"all" | "chromium" | "firefox">("all");
   const extFileRef = useRef<HTMLInputElement>(null);
   const [bulkExt, setBulkExt] = useState(""); // extension chosen for bulk assign
   // Update-from-file modal (export → edit → re-upload, matched by id)
@@ -2322,7 +2325,7 @@ function App() {
   useEffect(() => {
     if (!appMode || !workspaceReady || restartRequired) return;
     load();
-    fetchHealth().then((health) => { setAppVersion(health.version); setLogDir(health.logDir); }).catch(() => {});
+    fetchHealth().then((health) => { setAppVersion(health.version); setLogDir(health.logDir); setDataRoot(health.root); }).catch(() => {});
     // The extension registry is local to this computer in both modes; Cloud
     // profiles carry assignments and load the matching uploads at launch.
     fetchExtensions().then(setExtensions).catch(() => {});
@@ -2506,7 +2509,6 @@ function App() {
   const pastedRecordCount = bulkText.trim() ? countPastedRecords(bulkText) : null;
 
   const folderMenuRef = useDismiss<HTMLSpanElement>(folderMenu !== null, () => setFolderMenu(null));
-  const helpRef = useDismiss<HTMLDivElement>(helpMenu !== null, () => setHelpMenu(null));
   const rowMenuRef = useDismiss<HTMLSpanElement>(rowMenu !== null, () => setRowMenu(null));
   const colsRef = useDismiss<HTMLDivElement>(colsOpen, () => setColsOpen(false));
   const nodesRef = useDismiss<HTMLDivElement>(nodesOpen, () => setNodesOpen(false));
@@ -4024,36 +4026,16 @@ function App() {
           {!appMode?.legacyRemote && <button type="button" className={`navitem${view === "trash" ? " active" : ""}`} data-tip={t("Trash")} title={t("Trash")} onClick={() => setView("trash")}>
             <Icon name="trash" /><span className="navlabel">{t("Trash")}</span>
           </button>}
-          <div className="helpwrap" ref={helpRef}>
+          <div className="helpwrap">
             <button
               type="button"
-              className={`navitem${helpMenu ? " active" : ""}`}
+              className={`navitem${view === "help" ? " active" : ""}`}
               data-tip={t("Help")}
               title={t("Help")}
-              aria-haspopup="menu"
-              aria-expanded={helpMenu !== null}
-              onClick={(event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                const rail = sidebarCollapsed || railForced;
-                setHelpMenu(helpMenu ? null : rail ? { left: rect.right + 8, bottom: Math.max(8, window.innerHeight - rect.bottom) } : { left: rect.left, bottom: window.innerHeight - rect.top + 4 });
-              }}
+              onClick={() => setView("help")}
             >
               <Icon name="help" /><span className="navlabel">{t("Help")}</span>
             </button>
-            {helpMenu && <div className="popover help-menu" role="menu" style={helpMenu} onClick={() => setHelpMenu(null)}>
-              <a className="pop-item" role="menuitem" href="https://aliasmode.com/support/" target="_blank" rel="noreferrer" title={t("Support — chat with the AliasMode team")}>
-                <Icon name="help" className="sm" />{t("Get support")}
-              </a>
-              {PROJECT_LINKS.map((link) => (
-                <a key={link.label} className="pop-item" role="menuitem" href={link.href} target="_blank" rel="noreferrer" aria-label={t("AliasMode on {name}", { name: link.label })}>
-                  <svg className="brandmark" viewBox="0 0 24 24" aria-hidden="true"><path d={link.path} /></svg>{link.label}
-                </a>
-              ))}
-              <div className="pop-sep" />
-              <a className="pop-credit" role="menuitem" href="https://xreacher.com/" target="_blank" rel="noreferrer" title="xreacher.com">
-                {t("Developed by")} <span>Xreacher</span>
-              </a>
-            </div>}
           </div>
           <button type="button" className={`navitem${view === "settings" ? " active" : ""}`} data-tip={t("Settings")} title={t("Settings")} onClick={() => openAccountSettings()}>
             <Icon name="settings" /><span className="navlabel">{t("Settings")}</span>
@@ -4154,7 +4136,6 @@ function App() {
               className={`iconbtn tip${colsOpen ? " on" : ""}`}
               data-tip={t("Columns")}
               aria-label={t("Choose visible columns")}
-              aria-haspopup="menu"
               aria-expanded={colsOpen}
               onClick={() => setColsOpen((o) => !o)}
             ><Icon name="columns" /></button>
@@ -4679,8 +4660,7 @@ function App() {
                               className={`iconbtn tip${rowMenu?.id === p.id ? " on" : ""}`}
                               data-tip={rowMenu?.id === p.id ? undefined : t("More actions")}
                               aria-label={t("More actions for {profile}", { profile: p.name })}
-                              aria-haspopup="menu"
-                              aria-expanded={rowMenu?.id === p.id}
+                                              aria-expanded={rowMenu?.id === p.id}
                               onClick={(event) => {
                                 if (rowMenu?.id === p.id) { setRowMenu(null); return; }
                                 const rect = event.currentTarget.getBoundingClientRect();
@@ -4883,6 +4863,21 @@ function App() {
           <section className="settings-card">
             <header><Icon name="puzzle" className="sm" /><h2>{t("Installed")}</h2>{extensions.length > 0 && <span className="chip">{extensions.length}</span>}</header>
             <div className="card-body">
+              {extensions.length > 0 && (
+                <div className="axd-filterbar">
+                  <div className="searchfield">
+                    <Icon name="search" className="sm" />
+                    <input className="input search" placeholder={t("Search extensions…")} aria-label={t("Search extensions")} value={extQuery} onChange={(event) => setExtQuery(event.target.value)} />
+                  </div>
+                  <div className="segmented" role="radiogroup" aria-label={t("Extension engine")}>
+                    {(["all", "chromium", "firefox"] as const).map((option) => (
+                      <button key={option} type="button" role="radio" aria-checked={extEngineFilter === option} className={extEngineFilter === option ? "active" : ""} onClick={() => setExtEngineFilter(option)}>
+                        {option === "all" ? t("All") : option === "chromium" ? "Chrome" : "Firefox"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {extensions.length === 0 ? (
                 <div className="emptystate inline">
                   <b>{t("No extensions yet")}</b>
@@ -4890,7 +4885,7 @@ function App() {
                 </div>
               ) : (
                 <div className="extlist">
-                  {extensions.map((x) => (
+                  {extensions.filter((x) => (extEngineFilter === "all" || x.engine === extEngineFilter) && x.name.toLowerCase().includes(extQuery.trim().toLowerCase())).map((x) => (
                     <div key={x.id} className="extrow">
                       <Icon name="puzzle" className="sm" />
                       <span className="extname">{x.name}</span>
@@ -4900,6 +4895,9 @@ function App() {
                     </div>
                   ))}
                 </div>
+              )}
+              {extensions.length > 0 && !extensions.some((x) => (extEngineFilter === "all" || x.engine === extEngineFilter) && x.name.toLowerCase().includes(extQuery.trim().toLowerCase())) && (
+                <div className="emptystate inline"><b>{t("No extensions match")}</b><p>{t("Try a different search or engine filter.")}</p></div>
               )}
             </div>
           </section>
@@ -5018,11 +5016,35 @@ function App() {
               {servicesSettingErr && <p className="modal-err" role="alert">{t(servicesSettingErr)}</p>}
             </div>
           </section>
+<section className="settings-card">
+            <header><Icon name="window" className="sm" /><h2>{t("Browser engines")}</h2></header>
+            <div className="card-body">
+              <p>{t("Engines are downloaded and verified by AXD Browser when a profile first needs them. Status below is read from this installation — there is no separate engine store to manage.")}</p>
+              <div className="settings-row"><span>{t("Default engine for new profiles")}</span><strong>{appMode?.defaultEngine === "firefox" ? "Firefox" : appMode?.defaultEngine === "chromium" ? "Chromium" : "—"}</strong></div>
+              <div className="settings-row"><span>{t("This computer")}</span><strong>{appMode?.hostOs === "macos" ? "macOS" : appMode?.hostOs === "linux" ? "Linux" : appMode?.hostOs === "windows" ? "Windows" : "—"}</strong></div>
+              <div className="settings-row"><span>{t("Chromium profiles")}</span><strong>{profiles.filter((profile) => profile.engine !== "firefox").length}</strong></div>
+              <div className="settings-row"><span>{t("Firefox profiles")}</span><strong>{profiles.filter((profile) => profile.engine === "firefox").length}</strong></div>
+              <div className="settings-row"><span>{t("Chromium runtime")}</span><strong>{appMode?.chromiumRuntime === "aliasmode" || appMode?.defaultChromiumRuntime === "aliasmode" ? t("AliasMode Chromium available") : t("CloakBrowser Chromium")}</strong></div>
+              <div className="settings-row"><span>{t("Engine downloads in progress")}</span><strong>{runtimeDownloads.length}</strong></div>
+            </div>
+          </section>
+<section className="settings-card">
+            <header><Icon name="folder" className="sm" /><h2>{t("Storage")}</h2></header>
+            <div className="card-body">
+              <p>{t("Profile data, browser storage and logs for this installation live in the folder below. Back it up before moving computers; deleting it deletes local profiles.")}</p>
+              <div className="settings-row"><span>{t("Data folder")}</span><strong className="mono axd-path">{dataRoot || "—"}</strong></div>
+              {logDir && <div className="settings-row"><span>{t("Log folder")}</span><strong className="mono axd-path">{logDir}</strong></div>}
+              <div className="settings-row"><span>{t("Profiles stored")}</span><strong>{profiles.length}</strong></div>
+              {diskSpace && diskSpace.freeBytes !== null && <div className="settings-row"><span>{t("Free space on profile drive")}</span><strong>{(diskSpace.freeBytes / 1024 ** 3).toFixed(1)} GB</strong></div>}
+            </div>
+          </section>
 <section className="settings-card update-settings">
             <header><Icon name="help" className="sm" /><h2>{t("About AXD Browser")}</h2></header>
             <div className="card-body">
             <div className="settings-row"><span>{t("Installed version")}</span><strong className="mono">{appVersion || "—"}</strong></div>
             <p>{t("AXD Browser by Asad X Digital. Your Digital World. Your Control.")}</p>
+            <div className="settings-row"><span>{t("Developer")}</span><strong>Digital Asad</strong></div>
+            <p>{t("Built on the open-source AliasMode project, licensed under Apache-2.0. Engine names belong to their respective projects. This build does not check for updates.")}</p>
             </div>
           </section>
 {closeToTray && (
@@ -5224,9 +5246,78 @@ function App() {
           {modeErr && <div className="modal-err" role="alert"><Icon name="alert" className="sm" />{t(modeErr)}</div>}
         </div>
       </div>
+      ) : view === "help" ? (
+      <div className="workspace">
+        <div className="settingspage axd-help">
+          <section className="settings-card axd-help-hero">
+            <header><Icon name="help" className="sm" /><h2>{t("Help & Support")}</h2></header>
+            <div className="card-body">
+              <p>{t("AXD Browser by Asad X Digital. Your Digital World. Your Control.")}</p>
+              <div className="settings-row"><span>{t("Installed version")}</span><strong className="mono">{appVersion || "—"}</strong></div>
+              <div className="settings-row"><span>{t("Workspace")}</span><strong>{isCloudMode ? t("AliasMode Cloud") : t("Local — profiles stay on this computer")}</strong></div>
+            </div>
+          </section>
+          <section className="settings-card">
+            <header><Icon name="plus" className="sm" /><h2>{t("Getting started")}</h2></header>
+            <div className="card-body">
+              <ol className="steps">
+                <li>{t("Create a profile from the Dashboard or All profiles, or create many at once with Bulk Create.")}</li>
+                <li>{t("Assign a proxy per profile if you need one, then open the profile — each profile keeps its own storage, cookies and logins.")}</li>
+                <li>{t("Use Groups to organise profiles, Extensions to install add-ons, and Scripts or the Agent to automate repeated work.")}</li>
+                <li>{t("Deleted profiles go to Trash first, so you can restore them.")}</li>
+              </ol>
+              <div className="axd-help-actions">
+                <button type="button" className="btn primary" onClick={() => { setDashboardHome(true); setView("profiles"); }}>{t("Go to Dashboard")}</button>
+                <button type="button" className="btn" onClick={() => setView("bulk")}>{t("Bulk Create")}</button>
+                <button type="button" className="btn" onClick={() => setView("proxies")}>{t("Proxies")}</button>
+              </div>
+            </div>
+          </section>
+          <section className="settings-card">
+            <header><Icon name="smartphone" className="sm" /><h2>{t("Mobile profiles are emulation")}</h2></header>
+            <div className="card-body">
+              <p>{t("Android and iOS profiles in AXD Browser are mobile browser emulation for device testing: an emulated viewport, device pixel ratio, touch input and a mobile user-agent on top of the desktop engine. They are not a real Android or iOS device or operating system — there is no mobile app store, telephony, carrier or device hardware.")}</p>
+              <p>{t("Chromium profiles get the full emulation. Firefox applies the preset screen, window size, user-agent and touch points, but device pixel ratio is not emulated on Firefox.")}</p>
+              <div className="axd-help-actions">
+                <button type="button" className="btn" onClick={() => setView("mobile")}>{t("Mobile Profiles")}</button>
+                <button type="button" className="btn" onClick={() => setView("presets")}>{t("Device Presets")}</button>
+              </div>
+            </div>
+          </section>
+          <section className="settings-card">
+            <header><Icon name="settings" className="sm" /><h2>{t("Keyboard shortcuts")}</h2></header>
+            <div className="card-body">
+              <div className="settings-row"><span>{t("Focus profile search")}</span><kbd className="kbd">/</kbd></div>
+              <div className="settings-row"><span>{t("Clear search / close dialog")}</span><kbd className="kbd">Esc</kbd></div>
+            </div>
+          </section>
+          <section className="settings-card">
+            <header><Icon name="logs" className="sm" /><h2>{t("Troubleshooting")}</h2></header>
+            <div className="card-body">
+              <p>{t("If a profile will not open, check its proxy on the Proxies screen, then read the detailed log in Settings > Developer. The log records launches, proxy setup and browser lifecycle for this installation.")}</p>
+              <div className="axd-help-actions">
+                <button type="button" className="btn" onClick={() => openAccountSettings("developer")}>{t("Open logs in Settings")}</button>
+                <button type="button" className="btn" onClick={() => setView("trash")}>{t("Trash")}</button>
+              </div>
+            </div>
+          </section>
+          <section className="settings-card">
+            <header><Icon name="cloud" className="sm" /><h2>{t("Upstream project")}</h2></header>
+            <div className="card-body">
+              <p>{t("AXD Browser is built on the open-source AliasMode project (Apache-2.0). AliasMode Cloud, its support channels and its community belong to the upstream team until AXD cloud services launch — there is no AXD ticket system yet.")}</p>
+              <div className="axd-help-actions">
+                <a className="btn" href="https://aliasmode.com/support/" target="_blank" rel="noreferrer">{t("AliasMode support (upstream)")}</a>
+                {PROJECT_LINKS.map((link) => (
+                  <a key={link.label} className="btn" href={link.href} target="_blank" rel="noreferrer" aria-label={t("AliasMode on {name}", { name: link.label })}>{link.label}</a>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
       ) : null}
       {/* Every page has a bottom bar: the Agent button gets a fixed slot there and never covers a page control. */}
-      {(view === "proxies" || view === "scripts" || view === "extensions" || view === "services" || view === "trash" || view === "settings") && (
+      {(view === "proxies" || view === "scripts" || view === "extensions" || view === "services" || view === "trash" || view === "settings" || view === "help") && (
         <footer className="statusbar">
           <span className="stat"><b>{profiles.length}</b> {t("profiles")}</span>
           <span className="stat"><StatusDot running={runningCount > 0} /><b>{runningCount}</b> {t("running")}</span>

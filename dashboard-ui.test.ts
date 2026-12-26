@@ -715,7 +715,7 @@ test("the dashboard typeface is bundled, never fetched at runtime", () => {
 });
 
 test("New profile and Edit are instant dialogs; Scripts, Settings and Extensions are pages", () => {
-  expect(app).toContain('useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles")');
+  expect(app).toContain('useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent" | "help">("profiles")');
   expect(app).toContain("const [showCreate, setShowCreate] = useState(false);");
   expect(app).toContain('aria-labelledby="create-profile-title"');
   expect(app).toContain('aria-labelledby="edit-profile-title"');
@@ -900,12 +900,9 @@ test("the second accent marks identity, and the credit matches the website", () 
   expect(styles).not.toContain("#6d4aff");
   expect(styles).not.toContain("#8b6dff");
 
-  // aliasmode.com credits "Developed by Xreacher" — not "Powered by" — and the
-  // name links to its owner, not back to the product it credits.
-  expect(app).toContain("Developed by");
-  expect(app).toContain('<a className="pop-credit" role="menuitem" href="https://xreacher.com/" target="_blank" rel="noreferrer" title="xreacher.com">');
+  // Phase 5: Help is a real AXD page; upstream credit lives there truthfully.
+  expect(app).toContain('t("Upstream project")');
   expect(app).not.toContain('className="watermark" href="https://aliasmode.com/"');
-  expect(styles).toContain(".help-menu .pop-credit");
   // The site paints its footer wordmark as a clipped gradient, not flat text.
   expect(app).toContain('<p className="footer-mark" aria-hidden="true">AXD Browser</p>');
   expect(styles).toContain("-webkit-background-clip: text; background-clip: text; color: transparent;");
@@ -968,7 +965,7 @@ test("the sidebar offers extension management in both modes and a support link",
   expect(extensions).not.toContain("isCloudMode");
   // Small support entry that opens the support chat on aliasmode.com.
   expect(app).toContain('href="https://aliasmode.com/support/"');
-  expect(app).toContain('<Icon name="help" className="sm" />{t("Get support")}');
+  expect(app).toContain('{t("AliasMode support (upstream)")}');
   expect(app).toContain('<Icon name="help" /><span className="navlabel">{t("Help")}</span>');
 });
 
