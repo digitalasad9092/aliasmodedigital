@@ -52,9 +52,9 @@ fn main() {
                 .all(|component| !component.is_empty() && component != "." && component != "..")
             && firefox_executable.split(['/', '\\']).next_back()
                 == Some(if windows {
-                    "aliasmode.exe"
+                    "axd-firefox.exe"
                 } else {
-                    "aliasmode"
+                    "axd-firefox"
                 }),
         "Firefox metadata executable path is unsafe"
     );
