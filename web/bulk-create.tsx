@@ -20,6 +20,7 @@ import {
   type BulkProxyMode,
 } from "./profile-wizard.ts";
 import type { SavedProxyView } from "../proxy-tools-types.ts";
+import { DevicePresetPicker } from "./device-presets-ui.tsx";
 
 interface BulkResult {
   name: string;
@@ -46,6 +47,7 @@ export function BulkCreatePage(props: BulkCreatePageProps) {
   const [count, setCount] = useState("10");
   const [engine, setEngine] = useState<"chromium" | "firefox">(props.defaultEngine);
   const [platformOs, setPlatformOs] = useState("");
+  const [devicePreset, setDevicePreset] = useState("");
   const [group, setGroup] = useState("");
   const [newGroup, setNewGroup] = useState("");
   const [proxyMode, setProxyMode] = useState<BulkProxyMode>("none");
@@ -83,6 +85,7 @@ export function BulkCreatePage(props: BulkCreatePageProps) {
     count: Number(count),
     engine,
     platformOs,
+    devicePreset,
     group: newGroup.trim() || group,
     proxyMode,
     proxyType,
@@ -94,12 +97,12 @@ export function BulkCreatePage(props: BulkCreatePageProps) {
   const errors = useMemo(
     () => validateBulkCreate(input, savedProxies.length),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pattern, startNumber, count, engine, platformOs, group, newGroup, proxyMode, proxyType, proxyHost, proxyPort, savedProxies.length],
+    [pattern, startNumber, count, engine, platformOs, devicePreset, group, newGroup, proxyMode, proxyType, proxyHost, proxyPort, savedProxies.length],
   );
   const preview = useMemo(
     () => (errors.length ? [] : bulkPreview(input)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [errors.length, pattern, startNumber, count, engine, platformOs, group, newGroup, proxyMode, proxyType, proxyHost, proxyPort],
+    [errors.length, pattern, startNumber, count, engine, platformOs, devicePreset, group, newGroup, proxyMode, proxyType, proxyHost, proxyPort],
   );
 
   const run = async () => {
@@ -155,7 +158,8 @@ export function BulkCreatePage(props: BulkCreatePageProps) {
               ? { chromiumRuntime: (props.defaultChromiumRuntime || "cloakbrowser") as "aliasmode" | "cloakbrowser" }
               : {}),
             group: input.group,
-            ...(platformOs ? { platformOs } : {}),
+            ...(platformOs && !devicePreset ? { platformOs } : {}),
+            ...(devicePreset ? { devicePreset } : {}),
             proxy,
           });
           if (r.ok) {
@@ -224,6 +228,7 @@ export function BulkCreatePage(props: BulkCreatePageProps) {
               <option value="linux">Linux</option>
             </select>
           </label>
+          <DevicePresetPicker value={devicePreset} engine={engine} disabled={running} onChange={setDevicePreset} />
           <label className="fld">
             <span>{t("Group")}</span>
             <select value={group} disabled={running} onChange={(e) => setGroup(e.target.value)}>

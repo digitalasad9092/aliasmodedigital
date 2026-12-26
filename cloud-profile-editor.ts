@@ -3,7 +3,9 @@ import type { PortableProfile } from "./contracts/cloud-v1.ts";
 import { convertMobilePersonaToDesktop, editedProfileHardware, isMobileUserAgent } from "./fingerprint.ts";
 import { lookupExitLocation, type FetchLike } from "./geoip.ts";
 import { mergeCookies, parseStrictCores, parseStrictProxy, parseStrictResolution, parseStrictPlatformOs, parseStrictSeed, parseStrictTimezone } from "./parse.ts";
-import { completeProfileFingerprint, setFirefoxScreen, syncFirefoxTimezone } from "./firefox-config.ts";
+import { applyFirefoxDevicePreset, clearFirefoxDevicePreset, completeProfileFingerprint, setFirefoxScreen, syncFirefoxTimezone } from "./firefox-config.ts";
+import { applyDevicePreset, devicePresetById, hasMobilePreset, isMobilePreset, normalizeDevicePresetId } from "./device-presets.ts";
+import { hostPlatformOs } from "./fingerprint.ts";
 import { localeAfterProxyExit, normalizeProfileLocale } from "./profile-locale.ts";
 import { decodePortableProfile, encodePortableProfile } from "./portable-profile.ts";
 import { assertSafeProfileId } from "./profile-id.ts";
@@ -31,6 +33,7 @@ export interface CloudProfileEditView {
   twofa: string;
   resolution: string;
   platformOs: string;
+  devicePreset: string;
   timezone: string;
   timezoneManual?: boolean;
   blockMedia?: boolean;
@@ -65,7 +68,7 @@ export function cloudProfileEditorErrorStatus(error: unknown): number {
 
 function editView(profile: Profile, expectedVersion: number): CloudProfileEditView {
   const proxy = profile.proxy;
-  const conversion = isMobileUserAgent(profile.ua) ? convertMobilePersonaToDesktop(profile) : null;
+  const conversion = !hasMobilePreset(profile) && isMobileUserAgent(profile.ua) ? convertMobilePersonaToDesktop(profile) : null;
   return {
     id: profile.id,
     ...(profile.engine === "firefox" ? { engine: "firefox" as const } : {}),
@@ -83,6 +86,7 @@ function editView(profile: Profile, expectedVersion: number): CloudProfileEditVi
     twofa: profile.twofa,
     resolution: `${profile.screenWidth}*${profile.screenHeight}`,
     platformOs: profile.platformOs ?? "",
+    devicePreset: profile.devicePreset ?? "",
     timezone: profile.timezone,
     ...(profile.timezoneManual ? { timezoneManual: true } : {}),
     ...(profile.blockMedia ? { blockMedia: true } : {}),
@@ -133,6 +137,27 @@ export function applyProfileEdits(profile: Profile, set: Record<string, unknown>
       throw new CloudProfileEditorError("Firefox operating system cannot be changed", 400);
     }
     profile.platformOs = platformOs;
+  }
+  if ("devicePreset" in set) {
+    const presetId = normalizeDevicePresetId(set.devicePreset ?? "");
+    const preset = devicePresetById(presetId);
+    if (preset?.category === "desktop" && profile.engine === "firefox" && preset.os !== (profile.platformOs ?? "")) {
+      throw new CloudProfileEditorError("Firefox operating system cannot be changed", 400);
+    }
+    const hadPreset = !!profile.devicePreset;
+    const previousScreen = `${profile.screenWidth}x${profile.screenHeight}`;
+    applyDevicePreset(profile, presetId, hostPlatformOs());
+    if (preset && isMobilePreset(preset)) applyFirefoxDevicePreset(profile);
+    else if (!preset && hadPreset) {
+      if (profile.engine === "firefox") clearFirefoxDevicePreset(profile);
+      else if (isMobileUserAgent(profile.ua)) profile.ua = "";
+    } else if (preset?.category === "desktop" && profile.engine === "firefox") {
+      clearFirefoxDevicePreset(profile);
+    }
+    if (preset && profile.engine === "firefox" && previousScreen !== `${preset.screenWidth}x${preset.screenHeight}`) {
+      setFirefoxScreen(profile, preset.screenWidth, preset.screenHeight);
+      if (isMobilePreset(preset)) applyFirefoxDevicePreset(profile);
+    }
   }
   if ("locale" in set) {
     const locale = normalizeProfileLocale(set.locale);
@@ -263,6 +288,7 @@ export class CloudProfileEditor {
     };
     if (!("proxyError" in encoded.profile)) delete encodedProfile.proxyError;
     if (!("platformOs" in encoded.profile)) delete encodedProfile.platformOs;
+    if (!("devicePreset" in encoded.profile)) delete (encodedProfile as { devicePreset?: unknown }).devicePreset;
     if (!("timezoneManual" in encoded.profile)) delete encodedProfile.timezoneManual;
     if (!("localeManual" in encoded.profile)) delete encodedProfile.localeManual;
     if (!("blockMedia" in encoded.profile)) delete encodedProfile.blockMedia;

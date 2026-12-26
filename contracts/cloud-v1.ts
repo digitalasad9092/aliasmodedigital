@@ -296,6 +296,8 @@ export interface PortableProfileV1 {
     fingerprintSeed: number;
     /** Explicit desktop platform; omitted when the profile predates the field. */
     platformOs?: string;
+    /** AXD device preset id for mobile/tablet emulation; omitted when none. Older clients ignore it. */
+    devicePreset?: string;
   };
   session: PortableSessionV1;
 }

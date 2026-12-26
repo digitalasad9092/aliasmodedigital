@@ -15,6 +15,7 @@ import { deterministicSeed, launchWindowSize, platformFromUA, seedFraction } fro
 import { localeForTimezone, normalizeProfileLocale } from "./profile-locale.ts";
 import { firefoxMediaDevices, firefoxSpeechdGrid, firefoxVoices, type PersonaOs } from "./firefox-media.ts";
 import type { ProfileGeolocation } from "./geoip.ts";
+import { devicePresetById, isMobilePreset, type DevicePreset } from "./device-presets.ts";
 
 const generatorAssetInputs = [
   ["fingerprint-network-definition.zip", fingerprintNetworkDefinitionPath],
@@ -259,6 +260,57 @@ function fitDesktopPersona(config: Record<string, JsonValue>, os: PersonaOs): vo
 }
 
 /**
+ * AXD Phase 4: what Firefox genuinely supports of a mobile/tablet preset —
+ * the stored screen/window size, the user-agent, touch points and the full
+ * available screen, through the same Camoufox config keys creation uses.
+ * Device pixel ratio and CDP-style touch/viewport emulation have no Firefox
+ * equivalent here; Chromium is the recommended engine for mobile presets.
+ */
+export function applyFirefoxDevicePresetConfig(config: Record<string, JsonValue>, preset: DevicePreset): void {
+  if (!isMobilePreset(preset)) return;
+  config["navigator.userAgent"] = preset.userAgent;
+  config["headers.User-Agent"] = preset.userAgent;
+  config["navigator.maxTouchPoints"] = preset.maxTouchPoints;
+  config["screen.width"] = preset.screenWidth;
+  config["screen.height"] = preset.screenHeight;
+  config["screen.availLeft"] = 0;
+  config["screen.availTop"] = 0;
+  config["screen.availWidth"] = preset.screenWidth;
+  config["screen.availHeight"] = preset.screenHeight;
+  config["window.outerWidth"] = preset.viewportWidth;
+  config["window.innerWidth"] = preset.viewportWidth;
+  config["window.outerHeight"] = preset.viewportHeight;
+  config["window.innerHeight"] = preset.viewportHeight;
+}
+
+/** Undo a mobile/tablet preset's Firefox config values (preset cleared in edit). */
+export function clearFirefoxDevicePreset(profile: Profile): void {
+  if (!profile.firefox) return;
+  const config = { ...profile.firefox.config };
+  const os = firefoxPersonaOs(profile, config);
+  const ua = os === "macos"
+    ? `Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:${FIREFOX_UA_MAJOR_VERSION}.0) Gecko/20100101 Firefox/${FIREFOX_UA_MAJOR_VERSION}.0`
+    : os === "linux"
+      ? `Mozilla/5.0 (X11; Linux x86_64; rv:${FIREFOX_UA_MAJOR_VERSION}.0) Gecko/20100101 Firefox/${FIREFOX_UA_MAJOR_VERSION}.0`
+      : `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:${FIREFOX_UA_MAJOR_VERSION}.0) Gecko/20100101 Firefox/${FIREFOX_UA_MAJOR_VERSION}.0`;
+  config["navigator.userAgent"] = ua;
+  config["headers.User-Agent"] = ua;
+  profile.ua = ua;
+  fitDesktopPersona(config, os);
+  fitFirefoxWindow(config);
+  profile.firefox = { ...profile.firefox, config };
+}
+
+/** Store the preset's Firefox config values on the profile (create/edit). */
+export function applyFirefoxDevicePreset(profile: Profile): void {
+  const preset = devicePresetById(profile.devicePreset);
+  if (!profile.firefox || !preset || !isMobilePreset(preset)) return;
+  const config = { ...profile.firefox.config };
+  applyFirefoxDevicePresetConfig(config, preset);
+  profile.firefox = { ...profile.firefox, config };
+}
+
+/**
  * Keep inner <= outer <= available <= screen and the window inside the available area, as
  * upstream Camoufox does (clamp_window_dimensions/clamp_window_position). The engine sizes the
  * real window from these values, so a window larger than its own screen is an impossible geometry.
@@ -379,6 +431,10 @@ export function firefoxLaunchConfig(
   // Without a proxy, the computer's IPv6 address is the same for every profile on it.
   if (!profile.proxy) config["network:ipv4Only"] ??= true;
   fitDesktopPersona(config, os);
+  // A mobile/tablet emulation preset re-applies its UA/touch/screen after the
+  // desktop fit above would reset them (see applyFirefoxDevicePresetConfig).
+  const devicePreset = devicePresetById(profile.devicePreset);
+  if (devicePreset) applyFirefoxDevicePresetConfig(config, devicePreset);
   fitFirefoxWindow(config, hostAvail);
   if (softwareHost) {
     for (const key of Object.keys(config)) if (/^webGl2?:/.test(key)) delete config[key];

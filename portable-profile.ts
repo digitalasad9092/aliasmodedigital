@@ -4,6 +4,7 @@ import { normalizeChromiumRuntime, normalizeProfileEngine } from "./firefox-conf
 import { normalizeProfileHardware, normalizeProfileIdentity } from "./fingerprint.ts";
 import { assertValidProfile, isDisplayScale } from "./profile-validation.ts";
 import { normalizeBundle } from "./session.ts";
+import { normalizeDevicePresetId } from "./device-presets.ts";
 
 const NEW_IDENTITY_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -73,6 +74,7 @@ export function encodePortableProfile(profile: Profile, sessionBundle?: string, 
     screenHeight: profile.screenHeight,
     fingerprintSeed: profile.fingerprintSeed,
     ...(profile.platformOs ? { platformOs: profile.platformOs } : {}),
+    ...(profile.devicePreset ? { devicePreset: profile.devicePreset } : {}),
   };
 
   const hardware = normalizeProfileHardware(profile.hardware);
@@ -112,6 +114,7 @@ export function decodePortableProfile(payload: PortableProfile): {
     hardware?: unknown;
     timezoneManual?: unknown;
     localeManual?: unknown;
+    devicePreset?: unknown;
     blockMedia?: unknown;
     displayScale?: unknown;
     identity?: unknown;
@@ -133,6 +136,9 @@ export function decodePortableProfile(payload: PortableProfile): {
   if (portableProfile.blockMedia !== undefined && portableProfile.blockMedia !== true) {
     throw new Error("unsupported portable profile payload");
   }
+  let devicePreset: string | undefined;
+  try { devicePreset = normalizeDevicePresetId(portableProfile.devicePreset); }
+  catch { throw new Error("unsupported portable profile payload"); }
   // Only AliasMode Chromium (V3, and V5 with a stored identity) profiles carry a display scale.
   const schemaVersion = payload.schemaVersion as number;
   if (portableProfile.displayScale !== undefined && ((schemaVersion !== 3 && schemaVersion !== 5) || !isDisplayScale(portableProfile.displayScale))) {
@@ -190,6 +196,7 @@ export function decodePortableProfile(payload: PortableProfile): {
     // A measurement (fpObserved/fpExpected/fpVerdict) is local to the machine
     // that made it and deliberately does NOT travel in the portable payload.
     platformOs: portableProfile.platformOs ?? "",
+    ...(devicePreset ? { devicePreset } : {}),
     cookies: session.cookies.map((cookie) => ({ ...cookie })),
     seeded: false,
   };

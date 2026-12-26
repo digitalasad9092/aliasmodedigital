@@ -29,6 +29,8 @@ import { isSafeProfileId, PROFILE_ID_ERROR } from "./profile-id.ts";
 import { attestationFields, expectationFromRecord, FP_BLOCK_KEYS } from "./fingerprint-attestation.ts";
 import { parseCapturedSessionBundle } from "./session.ts";
 import { normalizeProfileLocale } from "./profile-locale.ts";
+import { applyDevicePreset, normalizeDevicePresetId } from "./device-presets.ts";
+import { hostPlatformOs } from "./fingerprint.ts";
 
 /** Full export transport; session state never belongs in the roster profile. */
 export interface ProfileExport extends Profile {
@@ -486,6 +488,9 @@ export function recordToProfile(
     const cores = rec.hardware_cores?.trim();
     hardware = normalizeProfileHardware(cores ? { cores: Number(cores) } : undefined);
   } catch (error) { validationErrors.push(error instanceof Error ? error.message : String(error)); }
+  let devicePreset: string | undefined;
+  try { devicePreset = normalizeDevicePresetId(rec.device_preset?.trim() || undefined); }
+  catch (error) { validationErrors.push(error instanceof Error ? error.message : String(error)); }
   let identity: ProfileIdentity | undefined;
   try {
     const raw = rec.identity?.trim();
@@ -529,6 +534,9 @@ export function recordToProfile(
     cookies,
     seeded: false,
   };
+  // An AXD device preset in the export wins over the flat resolution/UA
+  // columns, so a re-imported mobile-emulation profile stays mobile.
+  if (devicePreset) applyDevicePreset(profile, devicePreset, hostPlatformOs());
   return {
     profile,
     ...(sessionBundle ? { sessionBundle } : {}),
@@ -636,6 +644,7 @@ const UPDATE_KEYMAP: Record<string, string> = {
   "proxy type": "proxyType",
   resolution: "resolution",
   screen: "resolution",
+  device_preset: "devicePreset",
   locale: "locale",
   // Operator-chosen serial. Exports do not emit this column (that would change a
   // shape downstream tooling already parses), but an update file may add it.
@@ -797,6 +806,7 @@ function profileFields(p: ProfileExport): Record<string, string> {
     timezone: p.timezone,
     locale: p.locale ?? "",
     platform_os: platform || "",
+    device_preset: p.devicePreset ?? "",
     extensions: (p.extensions ?? []).join(","),
     tags: (p.tags ?? []).join(","),
     engine: p.engine ?? "chromium",
@@ -814,7 +824,7 @@ function profileFields(p: ProfileExport): Record<string, string> {
  * Fields that are read back on import and change what the browser launches as.
  * Distinct from the fp_* group, which is only ever compared against.
  */
-const RESTORED_KEYS = ["seed", "timezone", "locale", "platform_os", "extensions", "tags"] as const;
+const RESTORED_KEYS = ["seed", "timezone", "locale", "platform_os", "device_preset", "extensions", "tags"] as const;
 
 /** Field order of the `key=value` block export. */
 const TXT_KEYS = [

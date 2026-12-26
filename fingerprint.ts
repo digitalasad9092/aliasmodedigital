@@ -16,6 +16,7 @@
 import { availableParallelism } from "node:os";
 import type { Profile, ProfileEngine, ProfileHardware, ProfileIdentity } from "./types.ts";
 import { proxyUrl } from "./proxy.ts";
+import { hasMobilePreset } from "./device-presets.ts";
 
 /** FNV-1a 32-bit hash → positive integer. Stable across runs and platforms. */
 export function deterministicSeed(profileId: string): number {
@@ -352,8 +353,16 @@ export function deriveFingerprintFlags(profile: Profile, hostCores = availablePa
   // all — and a browser with no platform flag silently inherits the HOST os.
   // Move that profile to a differently-OS'd box and navigator.platform, the
   // UA-CH brand list and the font set all shift with nothing to explain it.
-  const platform = profile.platformOs || platformFromUA(profile.ua);
-  if (platform) flags.push(`--fingerprint-platform=${platform}`);
+  // The engine only understands desktop personas. A mobile/tablet emulation
+  // preset (device-presets.ts) keeps its desktop platformOs underneath; an
+  // Android/iOS value must never reach this flag, and a mobile UA must not
+  // be misread as a desktop persona (an iPhone UA contains "Mac OS X").
+  const desktopPlatform = ["windows", "macos", "linux"].includes(profile.platformOs ?? "")
+    ? profile.platformOs
+    : hasMobilePreset(profile) || isMobileUserAgent(profile.ua)
+      ? null
+      : platformFromUA(profile.ua);
+  if (desktopPlatform) flags.push(`--fingerprint-platform=${desktopPlatform}`);
   // An imported account observing a normal browser upgrade is coherent. A
   // forced old version beside a newer kernel is not.
   // Match the browser clock to the proxy's geolocation (resolved at import).

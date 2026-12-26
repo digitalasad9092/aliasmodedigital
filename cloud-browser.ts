@@ -45,6 +45,7 @@ import {
   SessionRestoreError,
 } from "./session.ts";
 import type { ProfileStore } from "./store.ts";
+import { devicePresetById, isMobilePreset } from "./device-presets.ts";
 import type { Profile } from "./types.ts";
 import type { ProfileExport } from "./parse.ts";
 
@@ -107,6 +108,12 @@ export interface CloudBrowserProfile {
   cloudUnsavedSince?: number;
   /** The open browser runs with an older proxy or fingerprint than the saved one. */
   restartPending?: boolean;
+  /** AXD device preset from the locally cached copy; absent until opened here. */
+  devicePreset?: string;
+  /** True for AXD mobile/tablet emulation presets (not a real mobile OS). */
+  mobileEmulation?: boolean;
+  /** Preset OS family (android/ios/…) when known from the cached copy. */
+  deviceOs?: string;
 }
 
 export interface CloudBrowserLifecycle {
@@ -586,6 +593,11 @@ export class CloudBrowserCoordinator implements CloudBrowserLifecycle {
             tags: [...profile.tags],
             proxy: cached?.proxy ? proxyHostPort(cached.proxy) : null,
             ...(cached?.proxyError ? { proxyError: cached.proxyError } : {}),
+            ...(cached?.devicePreset ? {
+              devicePreset: cached.devicePreset,
+              ...(isMobilePreset(devicePresetById(cached.devicePreset)) ? { mobileEmulation: true } : {}),
+              ...(devicePresetById(cached.devicePreset) ? { deviceOs: devicePresetById(cached.devicePreset)!.os } : {}),
+            } : {}),
             timezone: "",
             cookieCount: 0,
             seeded: false,

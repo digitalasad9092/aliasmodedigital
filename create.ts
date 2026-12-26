@@ -11,7 +11,8 @@
  */
 
 import type { Profile, ProfileEngine, ProxySpec } from "./types.ts";
-import { completeProfileFingerprint, createFirefoxProfileConfig, firefoxPersonaOs, normalizeChromiumRuntime, syncFirefoxTimezone } from "./firefox-config.ts";
+import { applyFirefoxDevicePreset, completeProfileFingerprint, createFirefoxProfileConfig, firefoxPersonaOs, normalizeChromiumRuntime, syncFirefoxTimezone } from "./firefox-config.ts";
+import { applyDevicePreset, devicePresetById, normalizeDevicePresetId } from "./device-presets.ts";
 import { chromiumDeviceScale, defaultChromiumRuntime, hostDisplayScale, hostDisplaySize } from "./aliasmode-chromium.ts";
 import { deterministicSeed, generateProfileHardware, hostPlatformOs, newChromiumIdentity, newProfileGpuIdentity, platformFromUA, switchOff } from "./fingerprint.ts";
 import { hostGpuVendor } from "./host-gpu.ts";
@@ -41,6 +42,12 @@ export interface NewProfileInput {
   screen?: string;
   /** Fingerprint OS override: "windows" | "macos" | "linux". Empty/omitted → host OS. */
   platformOs?: string;
+  /**
+   * AXD device preset id (device-presets.ts) to emulate, e.g. "iphone-15-pro".
+   * A preset sets the screen and user-agent; a mobile/tablet preset is
+   * browser emulation for device testing, not a real mobile OS.
+   */
+  devicePreset?: string;
   /** Operator-chosen serial shown in the roster and the browser window title. */
   customNo?: string;
   /** IANA timezone that stays when the proxy changes. Empty/omitted → the proxy's or this computer's. */
@@ -137,11 +144,18 @@ export function buildNewProfile(
   const chromiumRuntime = input.chromiumRuntime
     ? normalizeChromiumRuntime(input.chromiumRuntime, engine)
     : engine === "chromium" ? defaultChromiumRuntime() : undefined;
+  const preset = devicePresetById(normalizeDevicePresetId(input.devicePreset));
   const screen = (input.screen || "").trim();
   // A real Firefox reports the display it runs on, and its window then fits that display.
   const display = hostScreenFloor(engine, chromiumRuntime);
-  const selected = screen ? parseStrictResolution(screen) : engine === "firefox" && display ? display : defaultScreen(display);
-  const platformOs = parsePlatformOs(input.platformOs) ?? hostPlatformOs();
+  const selected = preset
+    ? { width: preset.screenWidth, height: preset.screenHeight }
+    : screen ? parseStrictResolution(screen) : engine === "firefox" && display ? display : defaultScreen(display);
+  // A desktop preset names the engine persona; a mobile/tablet preset keeps
+  // the chosen/host desktop persona underneath the emulation layer.
+  const platformOs = preset?.category === "desktop"
+    ? preset.os as "windows" | "macos" | "linux"
+    : parsePlatformOs(input.platformOs) ?? hostPlatformOs();
   const firefox = engine === "firefox"
     ? createFirefoxProfileConfig(selected.width, selected.height, platformOs, seed, gpuVendor)
     : undefined;
@@ -151,7 +165,7 @@ export function buildNewProfile(
   const firefoxScreenHeight = firefox?.config["screen.height"];
   const firefoxTimezone = firefox?.config.timezone;
 
-  return completeProfileFingerprint({
+  const profile = completeProfileFingerprint({
     id,
     engine,
     ...(chromiumRuntime ? { chromiumRuntime } : {}),
@@ -182,6 +196,13 @@ export function buildNewProfile(
     cookies: [],
     seeded: false,
   });
+  if (preset) {
+    // Sets devicePreset, screen and UA from the preset (platformOs already
+    // resolved above); Firefox also gets its config UA/touch/screen values.
+    applyDevicePreset(profile, preset.id, hostPlatformOs());
+    applyFirefoxDevicePreset(profile);
+  }
+  return profile;
 }
 
 /**
@@ -204,6 +225,7 @@ export function freshIdentity(
     engine,
     ...(engine === "chromium" ? { chromiumRuntime: profile.chromiumRuntime ?? "cloakbrowser" } : {}),
     platformOs: engine === "firefox" ? firefoxPersonaOs(profile) : profile.platformOs,
+    ...(profile.devicePreset ? { devicePreset: profile.devicePreset } : {}),
   }, () => false, () => seed, gpuVendor);
   // The stored identity goes too: the new one takes this computer's GPU decision, as a new profile does.
   const { displayScale: _scale, fpObserved: _observed, fpExpected: _expected, fpVerdict: _verdict, hardware, identity: _identity, ...kept } = profile;
@@ -260,6 +282,9 @@ export function withDefaultBrowser(profile: Profile, gpuVendor = newProfileGpuVe
     timezone: profile.timezone || (typeof timezone === "string" ? timezone : Intl.DateTimeFormat().resolvedOptions().timeZone),
   };
   syncFirefoxTimezone(imported);
+  // An imported AXD mobile-emulation profile keeps its preset UA/touch/screen.
+  applyFirefoxDevicePreset(imported);
+  if (imported.devicePreset) imported.ua = devicePresetById(imported.devicePreset)?.userAgent ?? imported.ua;
   return completeProfileFingerprint(imported);
 }
 
@@ -279,7 +304,7 @@ export function duplicateProfileName(name: string, existingNames: Iterable<strin
  * Duplicate a profile as a brand-new, isolated profile (AXD Phase 3).
  *
  * Copied: name (with a " copy" suffix), group, account platform, engine and
- * Chromium runtime, device platform, screen, proxy, timezone/locale (and
+ * Chromium runtime, device platform and AXD device preset, screen, proxy, timezone/locale (and
  * their manual flags), block-media, tags, extensions and the stored
  * account credentials — it is the operator's own profile, duplicated on
  * purpose.
@@ -304,6 +329,7 @@ export function duplicateProfile(
     platform: source.platform ?? "",
     screen: `${source.screenWidth}x${source.screenHeight}`,
     platformOs: engine === "firefox" ? firefoxPersonaOs(source) : source.platformOs,
+    ...(source.devicePreset ? { devicePreset: source.devicePreset } : {}),
     username: source.username,
     password: source.password,
     email: source.email ?? "",

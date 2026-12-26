@@ -715,7 +715,7 @@ test("the dashboard typeface is bundled, never fetched at runtime", () => {
 });
 
 test("New profile and Edit are instant dialogs; Scripts, Settings and Extensions are pages", () => {
-  expect(app).toContain('useState<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles")');
+  expect(app).toContain('useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles")');
   expect(app).toContain("const [showCreate, setShowCreate] = useState(false);");
   expect(app).toContain('aria-labelledby="create-profile-title"');
   expect(app).toContain('aria-labelledby="edit-profile-title"');
@@ -1140,11 +1140,12 @@ test("AXD sidebar, device tabs and Browser/Device/Status columns (Phase 2)", () 
   expect(app).toContain("{deviceOsLabel(p)}");
   expect(app).toContain('className="status-pill running"');
   // No dead nav items for later-phase features. Bulk Create arrived in
-  // Phase 3 with a real screen behind it.
-  expect(app).not.toContain('t("Mobile Profiles")');
+  // Phase 3, Mobile Profiles/Device Presets in Phase 4, each with a real
+  // screen behind it.
+  expect(app).toContain('t("Mobile Profiles")');
   expect(app).toContain('t("Bulk Create")');
   expect(app).toContain('setView("bulk")');
-  expect(app).not.toContain('t("Device Presets")');
+  expect(app).toContain('t("Device Presets")');
   expect(app).not.toContain('t("Account & Subscription")');
   // Sapphire design system: deep-blue sidebar, electric primary, light default.
   expect(styles).toContain("linear-gradient(180deg, #04163c 0%, #062a6e 55%, #0a3f9e 130%)");
@@ -1165,4 +1166,19 @@ test("AXD Phase 3: wizard steps, review and duplicate action are wired", () => {
   expect(app).toContain("<BulkCreatePage");
   expect(styles).toContain(".axd-wizard-steps {");
   expect(styles).toContain(".axd-bulk-card {");
+});
+
+test("Phase 4: Mobile Profiles and Device Presets screens are real and labelled as emulation", () => {
+  const presetsUi = readFileSync(join(import.meta.dir, "web", "device-presets-ui.tsx"), "utf8");
+  expect(app).toContain('mobile: "Mobile Profiles"');
+  expect(app).toContain('presets: "Device Presets"');
+  expect(app).toContain("<MobileProfilesPage");
+  expect(app).toContain("<DevicePresetsPage");
+  expect(app).toContain("<DevicePresetPicker");
+  // Emulation must be labelled as emulation, never as a real mobile OS.
+  expect(presetsUi).toContain("not a real Android or iOS device or operating system");
+  expect(presetsUi).toContain("mobileEmulation");
+  // No fake subscription/revenue stats were introduced with these screens.
+  expect(presetsUi).not.toContain("Revenue");
+  expect(presetsUi).not.toContain("Upgrade to Pro");
 });

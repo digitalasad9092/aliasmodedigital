@@ -178,6 +178,13 @@ export interface Profile {
    * inferring it from `ua`, which is what it did before this field existed.
    */
   platformOs?: string;
+  /**
+   * AXD device preset id (device-presets.ts) this profile emulates, e.g.
+   * "iphone-15-pro". Absent on profiles created before Phase 4 and on plain
+   * desktop profiles. This is browser emulation for device testing, not a
+   * real mobile OS: `platformOs` stays the desktop engine persona.
+   */
+  devicePreset?: string;
   /** Fingerprint measured after the most recent launch. */
   fpObserved?: ObservedFingerprint;
   /** Fingerprint an import claimed this profile has. Never written by a capture. */
@@ -246,7 +253,7 @@ export interface FingerprintVerdict {
 
 /** Profile fields a running browser took at launch (see LAUNCH_PERSONA_KEYS in launcher.ts). */
 export type LaunchPersona = Partial<Pick<Profile,
-  | "engine" | "chromiumRuntime" | "firefox" | "hardware" | "ua" | "platformOs" | "platform" | "proxy" | "proxyError"
+  | "engine" | "chromiumRuntime" | "firefox" | "hardware" | "ua" | "platformOs" | "devicePreset" | "platform" | "proxy" | "proxyError"
   | "timezone" | "locale" | "screenWidth" | "screenHeight" | "displayScale" | "fingerprintSeed" | "extensions" | "blockMedia">>;
 
 /** Internal launch ownership. Only Chromium's control address is public CDP. */

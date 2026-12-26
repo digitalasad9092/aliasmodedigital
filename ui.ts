@@ -64,7 +64,8 @@ import { decodePortableProfile } from "./portable-profile.ts";
 import { isSafeProfileId, PROFILE_ID_ERROR } from "./profile-id.ts";
 import { normalizeProxySpec, proxyHostPort, proxyLegacyString, type ProxyInput } from "./proxy.ts";
 import { convertMobilePersonaToDesktop, editedProfileHardware, hostPlatformOs, isMobileUserAgent, platformFromUA } from "./fingerprint.ts";
-import { setFirefoxScreen, syncFirefoxTimezone } from "./firefox-config.ts";
+import { applyFirefoxDevicePreset, clearFirefoxDevicePreset, setFirefoxScreen, syncFirefoxTimezone } from "./firefox-config.ts";
+import { applyDevicePreset, devicePresetById, hasMobilePreset, isMobilePreset, normalizeDevicePresetId } from "./device-presets.ts";
 import { join, resolve, dirname } from "node:path";
 import { readdirSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { validAgentAuthorization } from "./agent-control.ts";
@@ -103,12 +104,22 @@ export interface UiProfile {
   cookieCount: number;
   seeded: boolean;
   screen: string;
-  mobilePersona?: boolean;
   /**
-   * Device OS the profile presents: "windows" | "macos" | "linux" from the
-   * stored platform (or desktop UA), "android" | "ios" for an imported
-   * mobile persona. "" when neither source says — the dashboard shows a
-   * dash rather than guessing. The raw UA itself is never exposed.
+   * Legacy imported mobile persona WITHOUT an AXD device preset: it cannot
+   * launch as-is and is offered desktop conversion. AXD mobile-emulation
+   * profiles (devicePreset set) are not mobilePersona — they open normally.
+   */
+  mobilePersona?: boolean;
+  /** AXD device preset id this profile emulates (device-presets.ts), if any. */
+  devicePreset?: string;
+  /** True for a mobile/tablet emulation preset profile. */
+  mobileEmulation?: boolean;
+  /**
+   * Device OS the profile presents: "android" | "ios" for a mobile/tablet
+   * emulation preset (or an imported mobile persona), else "windows" |
+   * "macos" | "linux" from the stored platform (or desktop UA). "" when no
+   * source says — the dashboard shows a dash rather than guessing. The raw
+   * UA itself is never exposed.
    */
   deviceOs: string;
   /** Whether a 2FA secret is stored (drives the row's authenticator button). */
@@ -190,10 +201,13 @@ export function listUiProfiles(store: ProfileStore): UiProfile[] {
       createdAt: meta.get(p.id)?.createdAt ?? 0,
       lastOpenAt: meta.get(p.id)?.lastOpenAt ?? 0,
       customNo: p.customNo ?? "",
-      mobilePersona: isMobileUserAgent(p.ua),
-      deviceOs: /\bandroid\b/i.test(p.ua) ? "android"
-        : /\b(?:iphone|ipad|ipod)\b/i.test(p.ua) ? "ios"
-        : p.platformOs || platformFromUA(p.ua) || "",
+      mobilePersona: !hasMobilePreset(p) && isMobileUserAgent(p.ua),
+      ...(p.devicePreset ? { devicePreset: p.devicePreset } : {}),
+      ...(hasMobilePreset(p) ? { mobileEmulation: true } : {}),
+      deviceOs: devicePresetById(p.devicePreset)?.os
+        ?? (/\bandroid\b/i.test(p.ua) ? "android"
+          : /\b(?:iphone|ipad|ipod)\b/i.test(p.ua) ? "ios"
+          : p.platformOs || platformFromUA(p.ua) || ""),
       running: !!l,
       ...(l && launchIdentityChanged(p, l) ? { restartPending: true } : {}),
       ...(pendingCookies.get(p.id) ? { pendingCookieCount: pendingCookies.get(p.id) } : {}),
@@ -503,9 +517,10 @@ function storedHardware(p: Profile): { gpu?: string; cores?: number } | undefine
 function profileEditView(p: Profile) {
   const px = p.proxy;
   const proxy = px ? proxyLegacyString(px) : "";
-  const conversion = isMobileUserAgent(p.ua) ? convertMobilePersonaToDesktop(p) : null;
+  const conversion = !hasMobilePreset(p) && isMobileUserAgent(p.ua) ? convertMobilePersonaToDesktop(p) : null;
   return {
     id: p.id, name: p.name, engine: profileEngine(p), ...(p.chromiumRuntime ? { chromiumRuntime: p.chromiumRuntime } : {}),
+    devicePreset: p.devicePreset ?? "",
     ...(storedHardware(p) ? { hardware: storedHardware(p) } : {}),
     group: p.group, platform: p.platform ?? "",
     proxyType: px?.type ?? "http", proxy,
@@ -572,6 +587,32 @@ function applyEdits(p: Profile, set: Record<string, unknown>): boolean {
       throw new Error("Firefox operating system cannot be changed");
     }
     p.platformOs = platformOs;
+  }
+  if ("devicePreset" in set) {
+    // AXD Phase 4: choosing a preset sets screen/UA from it (after any
+    // resolution/platformOs in the same edit, so the preset wins); clearing
+    // it removes the emulation and resets a preset UA. A desktop preset on
+    // Firefox may not change the Firefox OS, matching the platformOs rule.
+    const presetId = normalizeDevicePresetId(set.devicePreset ?? "");
+    const preset = devicePresetById(presetId);
+    if (preset?.category === "desktop" && profileEngine(p) === "firefox" && preset.os !== (p.platformOs ?? "")) {
+      throw new Error("Firefox operating system cannot be changed");
+    }
+    const hadPreset = !!p.devicePreset;
+    const previousScreen = `${p.screenWidth}x${p.screenHeight}`;
+    applyDevicePreset(p, presetId, hostPlatformOs());
+    if (preset && isMobilePreset(preset)) applyFirefoxDevicePreset(p);
+    else if (!preset && hadPreset) {
+      if (profileEngine(p) === "firefox") clearFirefoxDevicePreset(p);
+      else if (isMobileUserAgent(p.ua)) p.ua = "";
+    } else if (preset?.category === "desktop" && profileEngine(p) === "firefox") {
+      // Restore a desktop Firefox UA (the preset UA is a Chrome UA).
+      clearFirefoxDevicePreset(p);
+    }
+    if (preset && profileEngine(p) === "firefox" && previousScreen !== `${preset.screenWidth}x${preset.screenHeight}`) {
+      setFirefoxScreen(p, preset.screenWidth, preset.screenHeight);
+      if (isMobilePreset(preset)) applyFirefoxDevicePreset(p);
+    }
   }
   if ("locale" in set) {
     const locale = normalizeProfileLocale(set.locale);
@@ -2747,6 +2788,11 @@ export async function handleUiRequest(
       if (!isSafeProfileId(id)) return Response.json({ ok: false, error: PROFILE_ID_ERROR }, { status: 400 });
       const p = remote ? await remote.getProfile(id).catch(() => null) : store.getProfile(id);
       if (!p) return Response.json({ ok: false, error: "no such profile" }, { status: 404 });
+      if (hasMobilePreset(p)) {
+        // AXD mobile-emulation profiles are intentional device-testing
+        // profiles; they are never converted to desktop personas.
+        return Response.json({ ok: true, changed: false });
+      }
       if (!isMobileUserAgent(p.ua)) {
         return Response.json({ ok: true, changed: false });
       }

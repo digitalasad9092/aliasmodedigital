@@ -20,6 +20,8 @@ import { ReplacementBuy, StorePage, useCloudStore } from "./store.tsx";
 import { trackStoreEvent, useStoreEvents } from "./store-events.ts";
 import { TrashPage } from "./trash.tsx";
 import { BulkCreatePage } from "./bulk-create.tsx";
+import { DevicePresetPicker, DevicePresetsPage, MobileProfilesPage } from "./device-presets-ui.tsx";
+import { devicePresetById } from "../device-presets.ts";
 import { parsePastedProxy } from "./proxy-input.ts";
 import { RunOnOpenField, ScriptRunPanel, ScriptsPage } from "./scripts.tsx";
 import { I18nProvider, availableLanguages, languageNativeName, useTranslation } from "./i18n.tsx";
@@ -173,9 +175,11 @@ const REFRESH_MS = 3000;
 const PROFILE_PAGE_SIZE = 50;
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const PAGE_TITLES: Record<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent", string> = {
+const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent", string> = {
   profiles: "Profiles",
   bulk: "Bulk Create",
+  mobile: "Mobile Profiles",
+  presets: "Device Presets",
   scripts: "Scripts",
   settings: "Settings",
   extensions: "Extensions",
@@ -1224,7 +1228,7 @@ async function storeDesktopCloudCredentials(
 
 const BLANK_FORM = {
   name: "", engine: "chromium" as "chromium" | "firefox", chromiumRuntime: "" as "" | "aliasmode", group: "", platform: "", proxyType: "http", host: "", port: "", user: "", pass: "",
-  screen: "", platformOs: "", customNo: "", username: "", password: "", email: "", emailPassword: "", twofa: "",
+  screen: "", platformOs: "", devicePreset: "", customNo: "", username: "", password: "", email: "", emailPassword: "", twofa: "",
   timezone: "", locale: "", cores: "", blockMedia: "",
 };
 
@@ -1377,7 +1381,7 @@ function App() {
   // "profiles" is the roster; "settings" replaces it in the same content area
   // rather than opening a dialog — Settings outgrew a modal. New profile and
   // Edit stay dialogs: short forms, and a page felt like too much ceremony.
-  const [view, setView] = useState<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles");
+  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "services" | "agent">("profiles");
   const [scriptRunOpen, setScriptRunOpen] = useState(false);
   const [scriptRunProfiles, setScriptRunProfiles] = useState<UiProfile[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -2892,10 +2896,11 @@ function App() {
   };
   // Open prefilled with the folder you're browsing; close always resets so a
   // cancelled draft never leaks into the next open.
-  const openCreate = () => {
+  const openCreate = (devicePresetId = "") => {
     resetCreateProxyCheck();
     const defaultPreset = presets.find((preset) => preset.isDefault);
-    setForm({ ...BLANK_FORM, engine: appMode?.defaultEngine ?? "chromium", chromiumRuntime: appMode?.defaultChromiumRuntime ?? "", group: group !== "all" && (!isCloudMode || editableGroups.includes(group)) ? group : "", ...(defaultPreset ? presetCreateFields(defaultPreset.settings) : {}) });
+    const devicePreset = devicePresetById(devicePresetId || undefined);
+    setForm({ ...BLANK_FORM, engine: appMode?.defaultEngine ?? "chromium", chromiumRuntime: appMode?.defaultChromiumRuntime ?? "", group: group !== "all" && (!isCloudMode || editableGroups.includes(group)) ? group : "", ...(defaultPreset ? presetCreateFields(defaultPreset.settings) : {}), ...(devicePreset ? { devicePreset: devicePreset.id, screen: `${devicePreset.screenWidth}x${devicePreset.screenHeight}` } : {}) });
     setProxyPaste("");
     setProxyPasteOk(null);
     setCreateErr(null);
@@ -2903,7 +2908,7 @@ function App() {
     setCreateProxyOpen(profiles.some((profile) => !!profile.proxy) || savedProxyCount > 0);
     setPickedSavedProxy(""); setSavedProxies([]);
     if (savedProxyCount > 0 && !appMode?.legacyRemote) void loadSavedProxies();
-    setCreateStep(0);
+    setCreateStep(devicePreset ? 1 : 0);
     setShowCreate(true);
   };
   const closeCreate = () => {
@@ -2994,6 +2999,7 @@ function App() {
         platform: form.platform,
         screen: form.screen,
         ...(form.platformOs ? { platformOs: form.platformOs } : {}),
+        ...(form.devicePreset ? { devicePreset: form.devicePreset } : {}),
         ...(form.timezone.trim() ? { timezone: form.timezone.trim() } : {}),
         ...(form.locale.trim() ? { locale: form.locale.trim() } : {}),
         ...(form.cores.trim() ? { cores: form.cores.trim() } : {}),
@@ -3064,7 +3070,7 @@ function App() {
           proxyError: p.proxyError ?? "",
           username: p.username, password: p.password,
           email: p.email, emailPassword: p.emailPassword, twofa: p.twofa,
-          resolution: p.resolution, tags: p.tags,
+          resolution: p.resolution, tags: p.tags, devicePreset: p.devicePreset ?? "",
           customNo: p.customNo ?? "",
           platformOs: p.platformOs ?? "",
           timezone: p.timezone,
@@ -3076,7 +3082,7 @@ function App() {
         setEditCredsOpen([p.username, p.password, p.email, p.emailPassword, p.twofa].some((v) => !!v));
         setEditInitialProxy({ proxy: p.proxy, proxyType: p.proxyType || "http" });
         setEditInitialFingerprint({
-          resolution: p.resolution, platformOs: p.platformOs ?? "", timezone: p.timezone ?? "",
+          resolution: p.resolution, platformOs: p.platformOs ?? "", devicePreset: p.devicePreset ?? "", timezone: p.timezone ?? "",
           locale: p.locale ?? "", cores: p.cores ?? "", fingerprintSeed: p.fingerprintSeed ?? "",
         });
         setEditEngine(p.engine === "firefox" ? "firefox" : "chromium");
@@ -3821,7 +3827,7 @@ function App() {
         </div>
         <p className="brand-tagline navlabel">{t("by Asad X Digital")}</p>
         <div className="newrow">
-          <button className="btn primary newbtn" data-tip={t("New profile")} title={t("New profile")} disabled={!canEditCloud} onClick={openCreate}>
+          <button className="btn primary newbtn" data-tip={t("New profile")} title={t("New profile")} disabled={!canEditCloud} onClick={() => openCreate()}>
             <Icon name="plus" /><span className="navlabel">{t("New Profile")}</span>
           </button>
           <button
@@ -3856,6 +3862,13 @@ function App() {
           </button>
           <button type="button" className={`navitem${view === "bulk" ? " active" : ""}`} data-tip={t("Bulk Create")} title={t("Bulk Create")} onClick={() => setView("bulk")}>
             <Icon name="profiles" /><span className="navlabel">{t("Bulk Create")}</span>
+          </button>
+          <button type="button" className={`navitem${view === "mobile" ? " active" : ""}`} data-tip={t("Mobile Profiles")} title={t("Mobile Profiles")} onClick={() => setView("mobile")}>
+            <Icon name="smartphone" /><span className="navlabel">{t("Mobile Profiles")}</span>
+            <span className="cnt">{profiles.filter((profile) => profile.mobileEmulation).length}</span>
+          </button>
+          <button type="button" className={`navitem${view === "presets" ? " active" : ""}`} data-tip={t("Device Presets")} title={t("Device Presets")} onClick={() => setView("presets")}>
+            <Icon name="laptop" /><span className="navlabel">{t("Device Presets")}</span>
           </button>
           <button type="button" className={`navitem${view === "agent" ? " active" : ""}`} data-tip={t("Agent")} title={t("Agent")} onClick={() => setView("agent")}>
             <Icon name="agent" /><span className="navlabel">{t("Agent")}</span>
@@ -4237,7 +4250,23 @@ function App() {
       {/* Never on the Agent page, where the credit notice lives. */}
       {supportPrompt.visible && !supportSource && view !== "agent" && !telegramPrompt.visible && <SupportPromptCard bonusCents={supportBonusCents(tiersOf(support.state), DEFAULT_SUPPORT_CENTS)}
         onSupport={() => { supportPrompt.hide(); setSupportSource("prompt-card"); }} onSnooze={supportPrompt.snooze} />}
-      {view === "bulk" ? (
+      {view === "mobile" ? (
+      <div className="workspace">
+        <MobileProfilesPage
+          profiles={profiles}
+          busy={busy}
+          canCreate={canEditCloud}
+          onCreateMobile={(presetId) => openCreate(presetId)}
+          onOpen={(profile) => act(profile.id, openCountedProfile)}
+          onClose={(profile) => act(profile.id, closeProfile)}
+          onEdit={openEdit}
+        />
+      </div>
+      ) : view === "presets" ? (
+      <div className="workspace">
+        <DevicePresetsPage canCreate={canEditCloud} onCreateFromPreset={(presetId) => openCreate(presetId)} />
+      </div>
+      ) : view === "bulk" ? (
       <div className="workspace">
         <BulkCreatePage
           active={view === "bulk"}
@@ -4262,7 +4291,7 @@ function App() {
                 <p className="axd-tagline">{t("Your Digital World. Your Control.")}</p>
                 <p className="axd-hero-sub">{t("Manage multiple profiles, test across devices, and automate your workflow with ease.")}</p>
                 <div className="axd-hero-actions">
-                  <button className="btn primary" disabled={!canEditCloud} onClick={openCreate}>
+                  <button className="btn primary" disabled={!canEditCloud} onClick={() => openCreate()}>
                     <Icon name="plus" className="sm" />{t("Create New Profile")}
                   </button>
                   <button className="btn" disabled={!canEditCloud} onClick={openBulk}>
@@ -4327,7 +4356,7 @@ function App() {
             </button>
           </div>
           <span className="spacer" />
-          <button className="btn primary" disabled={!canEditCloud} onClick={openCreate}>
+          <button className="btn primary" disabled={!canEditCloud} onClick={() => openCreate()}>
             <Icon name="plus" className="sm" />{t("Create Profile")}
           </button>
         </div>
@@ -4758,7 +4787,7 @@ function App() {
                           <b>{t("No profiles yet")}</b>
                           <p>{t("Create a profile or import a readable export from another browser.")}</p>
                           <div className="empty-actions">
-                            <button className="btn primary" disabled={!canEditCloud} onClick={openCreate}><Icon name="plus" className="sm" />{t("New Profile")}</button>
+                            <button className="btn primary" disabled={!canEditCloud} onClick={() => openCreate()}><Icon name="plus" className="sm" />{t("New Profile")}</button>
                             <button className="btn" disabled={!canEditCloud} onClick={openBulk}><Icon name="fileImport" className="sm" />{t("Import profiles")}</button>
                           </div>
                         </>
@@ -5501,6 +5530,20 @@ function App() {
                   disabled={creating}
                 />
               )}
+              <DevicePresetPicker
+                value={form.devicePreset}
+                engine={form.engine}
+                disabled={creating}
+                onChange={(presetId) => {
+                  const preset = devicePresetById(presetId || undefined);
+                  setForm((current) => ({
+                    ...current,
+                    devicePreset: presetId,
+                    ...(preset ? { screen: `${preset.screenWidth}x${preset.screenHeight}` } : {}),
+                    ...(preset && preset.category === "desktop" ? { platformOs: preset.os } : {}),
+                  }));
+                }}
+              />
               <FingerprintSettings
                 engine={form.engine} chromiumRuntime={appMode?.legacyRemote ? "" : appMode?.chromiumRuntime ?? form.chromiumRuntime}
                 screen={form.screen} onScreenChange={(value) => setF("screen", value)}
@@ -5729,6 +5772,22 @@ function App() {
                       }}
                       onPresetsChange={setPresets}
                       disabled={editSaving || timezoneBusy || editLoading}
+                    />
+                  )}
+                  {editEngine && (
+                    <DevicePresetPicker
+                      value={editForm.devicePreset ?? ""}
+                      engine={editEngine}
+                      disabled={editSaving || editLoading}
+                      onChange={(presetId) => {
+                        const preset = devicePresetById(presetId || undefined);
+                        setEditForm((current) => ({
+                          ...current,
+                          devicePreset: presetId,
+                          ...(preset ? { resolution: `${preset.screenWidth}*${preset.screenHeight}` } : {}),
+                          ...(preset && preset.category === "desktop" && editEngine === "chromium" ? { platformOs: preset.os } : {}),
+                        }));
+                      }}
                     />
                   )}
                   {editEngine && <FingerprintSettings

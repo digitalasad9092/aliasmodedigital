@@ -50,6 +50,10 @@ export interface UiProfile {
   seeded: boolean;
   screen: string;
   mobilePersona?: boolean;
+  /** AXD device preset id, when the profile carries one. */
+  devicePreset?: string;
+  /** True for AXD mobile/tablet emulation presets (not a real mobile OS). */
+  mobileEmulation?: boolean;
   /** Device OS presented: windows/macos/linux/android/ios, "" or absent when unknown. */
   deviceOs?: string;
   has2fa: boolean;
@@ -836,6 +840,8 @@ export interface NewProfileInput {
   screen?: string;
   /** Fingerprint OS override: "windows" | "macos" | "linux". Omitted → host OS. */
   platformOs?: string;
+  /** AXD device preset id (mobile/tablet presets are browser emulation). */
+  devicePreset?: string;
   /** Operator-chosen serial shown in the roster and the browser window title. */
   customNo?: string;
   /** IANA timezone that stays when the proxy changes. Empty/omitted → the proxy's or this computer's. */
@@ -928,6 +934,8 @@ export interface EditProfile {
   resolution: string;
   /** Fingerprint OS: "windows" | "macos" | "linux", or "" for automatic. */
   platformOs: string;
+  /** AXD device preset id, or "" for none. */
+  devicePreset?: string;
   /** Ids of extensions assigned to this profile. */
   extensions: string[];
   /** Comma-separated custom tags. */
