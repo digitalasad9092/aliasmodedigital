@@ -55,14 +55,14 @@ test("Windows sidecar supports x64 CPUs without AVX2", () => {
   expect(WINDOWS_SIDECAR_TARGET).toBe("bun-windows-x64-baseline");
 });
 
-test("one sidecar program also runs the MCP helper behind the aliasmode-mcp launcher", () => {
+test("one sidecar program also runs the MCP helper behind the axd-mcp launcher", () => {
   const repo = join(import.meta.dir, "..");
   const tauri = JSON.parse(readFileSync(join(repo, "src-tauri", "tauri.conf.json"), "utf8"));
-  expect(tauri.bundle.externalBin).toEqual(["binaries/aliasmode-sidecar"]);
+  expect(tauri.bundle.externalBin).toEqual(["binaries/axd-sidecar"]);
   const cargo = readFileSync(join(repo, "src-tauri", "Cargo.toml"), "utf8");
-  expect(cargo).toContain(`default-run = "aliasmode"`);
-  expect(cargo).toContain(`name = "aliasmode-mcp"\npath = "src/bin/aliasmode-mcp.rs"`);
-  const launcher = readFileSync(join(repo, "src-tauri", "src", "bin", "aliasmode-mcp.rs"), "utf8");
+  expect(cargo).toContain(`default-run = "axd-browser"`);
+  expect(cargo).toContain(`name = "axd-mcp"\npath = "src/bin/axd-mcp.rs"`);
+  const launcher = readFileSync(join(repo, "src-tauri", "src", "bin", "axd-mcp.rs"), "utf8");
   expect(launcher).toContain(`const MCP_MODE: &str = "${MCP_MODE}";`);
 
   const helper = Bun.spawnSync([process.execPath, "sidecar-entry.ts", MCP_MODE, "version"], { cwd: repo });
@@ -77,7 +77,7 @@ test("one sidecar program also runs the MCP helper behind the aliasmode-mcp laun
 // sidecar before it prints anything, as main 109dcb5 did (agent-control.ts <-> scripts.ts).
 test("the bundled sidecar finishes loading its modules", async () => {
   const repo = join(import.meta.dir, "..");
-  const out = mkdtempSync(join(tmpdir(), "aliasmode-sidecar-bundle-"));
+  const out = mkdtempSync(join(tmpdir(), "axd-sidecar-bundle-"));
   try {
     const build = Bun.spawnSync([process.execPath, "build", "--target=bun", ...SIDECAR_BUILD_FLAGS, "sidecar-entry.ts", "--outdir", out], { cwd: repo });
     expect(build.exitCode).toBe(0);
@@ -150,7 +150,7 @@ test("Windows bundle preparation packages owned Firefox with verified hashes and
     // The app downloads CloakBrowser on first use, so the installer carries none.
     expect(metadata).toEqual({
       firefox: {
-        executable: "firefox/aliasmode.exe",
+        executable: "firefox/axd-firefox.exe",
         sha256: firefox.executableSha256,
         version: "159.0-beta.43",
         archiveSha256: firefox.archiveSha256,
@@ -158,7 +158,7 @@ test("Windows bundle preparation packages owned Firefox with verified hashes and
     });
     expect(existsSync(join(staging, "stale"))).toBe(false);
     expect(existsSync(join(cwd, "src-tauri", "resources", "cloakbrowser"))).toBe(false);
-    expect(readFileSync(join(cwd, "src-tauri", "resources", "firefox", "firefox", "aliasmode.exe"), "utf8")).toBe("owned-firefox");
+    expect(readFileSync(join(cwd, "src-tauri", "resources", "firefox", "firefox", "axd-firefox.exe"), "utf8")).toBe("owned-firefox");
     expect(readFileSync(join(cwd, "src-tauri", "resources", "playwright", "node", "node.exe"), "utf8")).toBe("node");
     // Python scripts download their runtime on first use; the bundle carries no Python.
     expect(existsSync(join(cwd, "src-tauri", "resources", "playwright", "python"))).toBe(false);
@@ -174,7 +174,7 @@ test("Windows bundle preparation packages owned Firefox with verified hashes and
     expect(JSON.parse(readFileSync(join(cwd, "src-tauri", "resources", "playwright", "node_modules", "playwright", "package.json"), "utf8")).version).toBe("1.58.0-alpha-2026-01-16");
     expect(JSON.parse(readFileSync(join(cwd, "src-tauri", "resources", "playwright", "node_modules", "zod", "package.json"), "utf8")).version).toBe("1.0.0");
     expect(readFileSync(join(cwd, "src-tauri", "resources", "playwright", "agent", "mcp-host.mjs"), "utf8")).toBe("mcp-host.mjs");
-    expect(readFileSync(join(cwd, "src-tauri", "binaries", "aliasmode-sidecar-x86_64-pc-windows-msvc.exe"), "utf8")).toBe("sidecar");
+    expect(readFileSync(join(cwd, "src-tauri", "binaries", "axd-sidecar-x86_64-pc-windows-msvc.exe"), "utf8")).toBe("sidecar");
     expect(JSON.parse(readFileSync(join(cwd, "src-tauri", "generated", "browser.json"), "utf8"))).toEqual(metadata);
     expect(readFileSync(join(cwd, "src-tauri", "generated", "VERSION.txt"), "utf8")).toBe(`${ALIASMODE_VERSION}\n`);
   } finally {

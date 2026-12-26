@@ -4,7 +4,7 @@ import { createAliasModeMcp } from "./mcp-host.mjs";
 
 /**
  * The AliasMode MCP host inside the dashboard server, for a source checkout that has no packaged
- * `aliasmode-mcp` helper. `session` is an agent control session of this server.
+ * `axd-mcp` helper. `session` is an agent control session of this server.
  */
 export async function connectInProcess(session) {
   let id = 0;

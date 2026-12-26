@@ -72,7 +72,7 @@ function Wait-AliasModeReady([string]$AppPath, [string]$ExpectedVersion) {
     $app.Refresh()
     if ($app.HasExited) { throw "AliasMode exited before readiness" }
     $sidecar = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($app.Id)" |
-      Where-Object { $_.Name -like "aliasmode-sidecar*.exe" } |
+      Where-Object { $_.Name -like "axd-sidecar*.exe" } |
       Select-Object -First 1
     if ($sidecar) {
       $ports = Get-NetTCPConnection -State Listen -OwningProcess $sidecar.ProcessId -ErrorAction SilentlyContinue |

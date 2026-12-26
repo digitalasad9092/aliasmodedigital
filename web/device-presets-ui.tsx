@@ -1,6 +1,7 @@
 /**
- * AXD Browser Phase 4 — device preset picker, Mobile Profiles screen and
- * Device Presets screen.
+ * AXD Browser — simple device picker (Desktop / Android / iOS / Tablet)
+ * and the Mobile Profiles screen. Concrete device models stay internal:
+ * choosing Android/iOS/Tablet assigns a suitable preset automatically.
  *
  * Mobile/tablet presets are browser EMULATION for device testing: the
  * desktop engine runs underneath with an emulated viewport, touch and
@@ -8,16 +9,26 @@
  * and the UI says so wherever a mobile preset can be chosen.
  */
 
-import { devicePresetById, devicePresetsByCategory, devicePresetSummary, isMobilePreset, type DevicePreset } from "../device-presets.ts";
+import {
+  DEVICE_CHOICES,
+  choiceForPreset,
+  deviceCategoryLabel,
+  devicePresetById,
+  isMobilePreset,
+  presetIdForChoice,
+  type DeviceChoice,
+} from "../device-presets.ts";
 import { useTranslation } from "./i18n.tsx";
 import type { UiProfile } from "./api.ts";
 
 export const EMULATION_NOTICE =
   "Mobile emulation for device testing: viewport, touch and user-agent are emulated on the desktop browser engine. This is not a real Android or iOS device or operating system.";
 
-const CATEGORY_LABELS = { mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" } as const;
-
-/** Grouped preset select with details and the emulation notice. */
+/**
+ * Simple device choice: Desktop / Android / iOS / Tablet. The concrete
+ * internal preset is assigned automatically (rotated for variety); users
+ * never see or pick device models.
+ */
 export function DevicePresetPicker({
   value,
   onChange,
@@ -30,24 +41,23 @@ export function DevicePresetPicker({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const grouped = devicePresetsByCategory();
   const selected = devicePresetById(value || undefined);
+  const choice = choiceForPreset(selected);
   return (
     <div className="fld device-preset-picker">
-      <span>{t("Device preset")}</span>
-      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{t("No preset — manual desktop settings")}</option>
-        {grouped.map(({ category, presets }) => (
-          <optgroup key={category} label={t(CATEGORY_LABELS[category])}>
-            {presets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.label} · {preset.screenWidth}×{preset.screenHeight}
-              </option>
-            ))}
-          </optgroup>
+      <span>{t("Device")}</span>
+      <select
+        value={choice}
+        disabled={disabled}
+        onChange={(event) => {
+          const next = event.target.value as DeviceChoice;
+          onChange(presetIdForChoice(next, Date.now()) ?? "");
+        }}
+      >
+        {DEVICE_CHOICES.map(({ id, label }) => (
+          <option key={id} value={id}>{t(label)}</option>
         ))}
       </select>
-      {selected && <small>{devicePresetSummary(selected)}</small>}
       {isMobilePreset(selected) && (
         <p className="formnote emulation-note" role="note">
           {t(EMULATION_NOTICE)}{" "}
@@ -62,7 +72,7 @@ export function DevicePresetPicker({
 
 function presetLabel(profile: UiProfile): string {
   const preset = devicePresetById(profile.devicePreset);
-  return preset ? preset.label : profile.deviceOs ?? "—";
+  return preset ? deviceCategoryLabel(preset) : profile.deviceOs ?? "—";
 }
 
 /** Real screen: only AXD mobile/tablet emulation profiles. */
@@ -93,22 +103,22 @@ export function MobileProfilesPage({
           <h2>{t("Mobile Profiles")}</h2>
           <p className="hint">{t(EMULATION_NOTICE)}</p>
         </div>
-        <button className="btn primary" disabled={!canCreate} onClick={() => onCreateMobile("android-pixel-8")}>
+        <button className="btn primary" disabled={!canCreate} onClick={() => onCreateMobile(presetIdForChoice("android", Date.now())!)}>
           {t("Create mobile profile")}
         </button>
       </div>
       {mobile.length === 0 ? (
         <div className="axd-empty">
           <p>{t("No mobile emulation profiles yet. Create one to test how sites render on a phone or tablet viewport.")}</p>
-          <button className="btn primary" disabled={!canCreate} onClick={() => onCreateMobile("iphone-15-pro")}>
-            {t("Create iPhone emulation profile")}
+          <button className="btn primary" disabled={!canCreate} onClick={() => onCreateMobile(presetIdForChoice("ios", Date.now())!)}>
+            {t("Create iOS emulation profile")}
           </button>
         </div>
       ) : (
         <table className="axd-table">
           <thead>
             <tr>
-              <th>{t("Name")}</th><th>{t("Device preset")}</th><th>{t("Browser")}</th>
+              <th>{t("Name")}</th><th>{t("Device")}</th><th>{t("Browser")}</th>
               <th>{t("Group")}</th><th>{t("Status")}</th><th aria-label={t("Actions")} />
             </tr>
           </thead>
@@ -135,53 +145,9 @@ export function MobileProfilesPage({
       )}
       {legacy.length > 0 && (
         <p className="hint">
-          {t("{n} imported mobile persona(s) without an AXD device preset still need conversion to a desktop persona before they can open; edit one from All profiles to convert it.", { n: legacy.length })}
+          {t("{n} imported mobile persona(s) without AXD mobile emulation still need conversion to a desktop persona before they can open; edit one from All profiles to convert it.", { n: legacy.length })}
         </p>
       )}
-    </section>
-  );
-}
-
-/** Real screen: every preset from the shared module, with details. */
-export function DevicePresetsPage({ onCreateFromPreset, canCreate }: {
-  onCreateFromPreset: (presetId: string) => void;
-  canCreate: boolean;
-}) {
-  const { t } = useTranslation();
-  const grouped = devicePresetsByCategory();
-  return (
-    <section className="axd-page" aria-label={t("Device Presets")}>
-      <div className="axd-page-head">
-        <div>
-          <h2>{t("Device Presets")}</h2>
-          <p className="hint">
-            {t(EMULATION_NOTICE)}{" "}
-            {t("Desktop presets set the desktop persona and screen. Chromium is recommended for mobile/tablet emulation; Firefox applies screen, window and user-agent only.")}
-          </p>
-        </div>
-      </div>
-      {grouped.map(({ category, presets }) => (
-        <div key={category} className="axd-preset-group">
-          <h3>{t(CATEGORY_LABELS[category])}</h3>
-          <div className="axd-preset-grid">
-            {presets.map((preset: DevicePreset) => (
-              <article key={preset.id} className="axd-preset-card">
-                <h4>{preset.label}</h4>
-                <dl>
-                  <div><dt>{t("Screen")}</dt><dd>{preset.screenWidth}×{preset.screenHeight}</dd></div>
-                  <div><dt>{t("Viewport")}</dt><dd>{preset.viewportWidth}×{preset.viewportHeight}</dd></div>
-                  <div><dt>{t("Device pixel ratio")}</dt><dd>{preset.devicePixelRatio}</dd></div>
-                  <div><dt>{t("Touch")}</dt><dd>{preset.touch ? `${t("Yes")} · ${preset.maxTouchPoints} ${t("points")}` : t("No")}</dd></div>
-                </dl>
-                <p className="axd-preset-ua" title={preset.userAgent}>{preset.userAgent}</p>
-                <button className="btn sm" disabled={!canCreate} onClick={() => onCreateFromPreset(preset.id)}>
-                  {t("Create profile")}
-                </button>
-              </article>
-            ))}
-          </div>
-        </div>
-      ))}
     </section>
   );
 }

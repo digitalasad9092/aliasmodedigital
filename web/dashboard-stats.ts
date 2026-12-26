@@ -8,7 +8,7 @@
  * flag, and an unknown device stays unknown rather than being guessed.
  */
 
-export type DeviceOs = "windows" | "macos" | "linux" | "android" | "ios";
+export type DeviceOs = "windows" | "macos" | "linux" | "android" | "ios" | "tablet";
 export type DeviceFilter = "all" | "desktop" | "mobile";
 
 export interface DashboardProfileLike {
@@ -26,11 +26,12 @@ const DEVICE_LABELS: Record<DeviceOs, string> = {
   linux: "Linux",
   android: "Android",
   ios: "iOS",
+  tablet: "Tablet",
 };
 
 export function normalizeDeviceOs(value: string | undefined | null): DeviceOs | null {
   const os = (value ?? "").trim().toLowerCase();
-  return os === "windows" || os === "macos" || os === "linux" || os === "android" || os === "ios"
+  return os === "windows" || os === "macos" || os === "linux" || os === "android" || os === "ios" || os === "tablet"
     ? os
     : null;
 }
@@ -50,7 +51,7 @@ export function deviceOsLabel(profile: DashboardProfileLike): string {
 
 export function isMobileProfile(profile: DashboardProfileLike): boolean {
   const os = profileDeviceOs(profile);
-  if (os) return os === "android" || os === "ios";
+  if (os) return os === "android" || os === "ios" || os === "tablet";
   return profile.mobilePersona === true;
 }
 

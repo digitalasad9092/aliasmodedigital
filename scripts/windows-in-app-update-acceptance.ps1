@@ -129,7 +129,7 @@ function Get-InstalledDesktopProcesses([string]$AppPath) {
 function Get-ChildSidecars([int]$DesktopProcessId) {
   $result = [Collections.Generic.List[Diagnostics.Process]]::new()
   $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $DesktopProcessId" -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -like "aliasmode-sidecar*.exe" })
+    Where-Object { $_.Name -like "axd-sidecar*.exe" })
   foreach ($child in $children) {
     $process = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
     if ($process) { $result.Add($process) }

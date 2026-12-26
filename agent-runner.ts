@@ -590,7 +590,7 @@ export function toolResultText(result: any): string {
 
 type HelperChild = ChildProcessByStdio<Writable, Readable, null>;
 
-/** One `aliasmode-mcp serve` process: the same tool host that Claude and the Cloud tunnel use. */
+/** One `axd-mcp serve` process: the same tool host that Claude and the Cloud tunnel use. */
 export class McpHelperSession implements AgentToolSession {
   private readonly child: HelperChild;
   private readonly pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();

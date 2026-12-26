@@ -24,7 +24,7 @@ export async function prepareLinuxBundle(cwd = process.cwd()): Promise<void> {
     mkdirSync(path, { recursive: true });
   }
 
-  await compileSidecar(cwd, join(tauri, "binaries", `aliasmode-sidecar-${RUST_TARGET}`), BUN_TARGET);
+  await compileSidecar(cwd, join(tauri, "binaries", `axd-sidecar-${RUST_TARGET}`), BUN_TARGET);
 
   const build = firefoxBuildForHost();
   const firefox = await installFirefox({ cwd: staging, writeEnv: false });
@@ -35,7 +35,7 @@ export async function prepareLinuxBundle(cwd = process.cwd()): Promise<void> {
 
   const metadata = {
     firefox: {
-      executable: build.executablePath,
+      executable: "axd-firefox",
       sha256: firefox.sha256,
       version: FIREFOX_RUNTIME_VERSION,
       archiveSha256: build.archiveSha256,

@@ -29,7 +29,7 @@ impl TrayState {
         self.created.load(Ordering::Acquire)
     }
 
-    /// `Some(true)` keeps AliasMode in the tray, `Some(false)` quits, `None` asks on close.
+    /// `Some(true)` keeps AXD Browser in the tray, `Some(false)` quits, `None` asks on close.
     pub fn preference(&self) -> Option<bool> {
         fs::read(&self.settings_path)
             .ok()
@@ -90,7 +90,7 @@ fn appindicator_installed() -> bool {
 
 pub fn install(app: &AppHandle) {
     if !appindicator_installed() {
-        eprintln!("AliasMode could not create the tray icon: no appindicator library is installed");
+        eprintln!("AXD Browser could not create the tray icon: no appindicator library is installed");
         return;
     }
     match build(app) {
@@ -98,7 +98,7 @@ pub fn install(app: &AppHandle) {
             .state::<TrayState>()
             .created
             .store(true, Ordering::Release),
-        Err(error) => eprintln!("AliasMode could not create the tray icon: {error}"),
+        Err(error) => eprintln!("AXD Browser could not create the tray icon: {error}"),
     }
 }
 
@@ -142,7 +142,7 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
                 #[cfg(target_os = "macos")]
                 if matches!(button, MouseButton::Left | MouseButton::Right) {
                     if let Err(error) = toggle_panel(tray) {
-                        eprintln!("AliasMode tray panel: {error}");
+                        eprintln!("AXD Browser tray panel: {error}");
                         show_main(tray.app_handle());
                     }
                 }
@@ -465,7 +465,7 @@ pub fn tray_panel_size(
                     let mut state = layout.borrow_mut();
                     state.heights = [heights[0].clamp(48, 600) as f64, heights[1].min(600) as f64];
                     if let Err(error) = state.apply(&panel) {
-                        eprintln!("AliasMode panel layout: {error}");
+                        eprintln!("AXD Browser panel layout: {error}");
                     }
                 })
             })

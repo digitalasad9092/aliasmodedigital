@@ -243,6 +243,51 @@ export function applyDevicePreset<T extends PresetProfileFields>(
   return profile;
 }
 
+
+/**
+ * Simplified device choice shown in the UI. Users pick Android / iOS /
+ * Tablet / Desktop only; the concrete preset model stays internal and is
+ * chosen automatically (rotated by seed for variety across profiles).
+ */
+export type DeviceChoice = "desktop" | "android" | "ios" | "tablet";
+
+export const DEVICE_CHOICES: ReadonlyArray<{ id: DeviceChoice; label: string }> = [
+  { id: "desktop", label: "Desktop" },
+  { id: "android", label: "Android" },
+  { id: "ios", label: "iOS" },
+  { id: "tablet", label: "Tablet" },
+];
+
+const CHOICE_PRESETS: Record<Exclude<DeviceChoice, "desktop">, readonly string[]> = {
+  android: ["android-pixel-8", "android-galaxy-s24"],
+  ios: ["iphone-15-pro", "iphone-se"],
+  tablet: ["android-tablet-pixel", "ipad-air", "ipad-pro-11"],
+};
+
+/** Internal preset id for a UI device choice; undefined for Desktop. */
+export function presetIdForChoice(choice: DeviceChoice, seed = 0): string | undefined {
+  if (choice === "desktop") return undefined;
+  const ids = CHOICE_PRESETS[choice];
+  return ids[Math.abs(Math.trunc(seed)) % ids.length];
+}
+
+/** UI device choice an existing preset belongs to (for editing profiles). */
+export function choiceForPreset(preset: DevicePreset | undefined | null): DeviceChoice {
+  if (!preset || preset.category === "desktop") return "desktop";
+  if (preset.category === "tablet") return "tablet";
+  return preset.os === "ios" ? "ios" : "android";
+}
+
+/** Short category label for rosters: Android / iOS / Tablet / Desktop. */
+export function deviceCategoryLabel(preset: DevicePreset | undefined | null): string {
+  switch (choiceForPreset(preset)) {
+    case "android": return "Android";
+    case "ios": return "iOS";
+    case "tablet": return "Tablet";
+    default: return "Desktop";
+  }
+}
+
 /** One CDP command of the launch-time emulation setup. */
 export interface EmulationCommand {
   method: string;
@@ -255,7 +300,61 @@ export interface EmulationCommand {
  * user-agent override. Pure, so payload construction is unit-tested without
  * a browser. Desktop presets need no emulation and return no commands.
  */
-export function emulationCommands(preset: DevicePreset): EmulationCommand[] {
+/**
+ * User-agent client-hints metadata that AGREES with the preset UA, so the
+ * Sec-CH-UA / Sec-CH-UA-Mobile / Sec-CH-UA-Platform / Sec-CH-UA-Model
+ * headers a site reads match the emulated device instead of leaking the
+ * desktop engine's hints next to a mobile UA. This is standard device
+ * emulation consistency (the same metadata Chrome itself sends on the
+ * real device class), not fingerprint spoofing.
+ *
+ * Android presets carry the Chrome brand list parsed from their UA.
+ * iOS presets use a Safari UA: Safari sends no Chromium client hints, so
+ * the brand lists are empty (no contradictory Chromium brand) while
+ * platform/mobile/model still agree with the UA.
+ */
+export function userAgentMetadata(preset: DevicePreset): Record<string, unknown> {
+  const mobile = preset.category === "mobile";
+  if (preset.os === "android") {
+    const version = /Chrome\/(\d+)\./.exec(preset.userAgent)?.[1] ?? "126";
+    const model = /Android [^;]+; ([^)]+)\)/.exec(preset.userAgent)?.[1] ?? "";
+    const brands = [
+      { brand: "Chromium", version },
+      { brand: "Google Chrome", version },
+      { brand: "Not-A.Brand", version: "99" },
+    ];
+    return {
+      brands,
+      fullVersionList: brands.map(({ brand, version: v }) => ({
+        brand,
+        version: brand === "Not-A.Brand" ? "99.0.0.0" : `${v}.0.0.0`,
+      })),
+      platform: "Android",
+      platformVersion: "14.0.0",
+      architecture: "",
+      model,
+      mobile,
+      bitness: "",
+    };
+  }
+  // iOS / iPadOS Safari.
+  const osVersion = /OS (\d+)_(\d+)/.exec(preset.userAgent);
+  return {
+    brands: [],
+    fullVersionList: [],
+    platform: "iOS",
+    platformVersion: osVersion ? `${osVersion[1]}.${osVersion[2]}.0` : "17.4.0",
+    architecture: "",
+    model: preset.category === "tablet" ? "iPad" : "iPhone",
+    mobile,
+    bitness: "",
+  };
+}
+
+export function emulationCommands(
+  preset: DevicePreset,
+  opts: { acceptLanguage?: string } = {},
+): EmulationCommand[] {
   if (preset.category === "desktop") return [];
   return [
     {
@@ -275,7 +374,11 @@ export function emulationCommands(preset: DevicePreset): EmulationCommand[] {
     },
     {
       method: "Emulation.setUserAgentOverride",
-      params: { userAgent: preset.userAgent },
+      params: {
+        userAgent: preset.userAgent,
+        ...(opts.acceptLanguage ? { acceptLanguage: opts.acceptLanguage } : {}),
+        userAgentMetadata: userAgentMetadata(preset),
+      },
     },
   ];
 }

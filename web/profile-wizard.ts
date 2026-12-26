@@ -8,7 +8,7 @@
  * is browser EMULATION for device testing, not a real mobile OS.
  */
 
-import { devicePresetById, isMobilePreset } from "../device-presets.ts";
+import { deviceCategoryLabel, devicePresetById, isMobilePreset } from "../device-presets.ts";
 
 export const WIZARD_STEPS = ["Basics", "Browser / Device", "Proxy", "Review"] as const;
 export type WizardStep = 0 | 1 | 2 | 3;
@@ -44,14 +44,14 @@ const DESKTOP_PLATFORMS = ["", "windows", "macos", "linux"];
 function devicePresetError(devicePreset: string | undefined): string | null {
   const value = (devicePreset ?? "").trim();
   if (!value) return null;
-  return devicePresetById(value) ? null : "Choose a device preset from the list.";
+  return devicePresetById(value) ? null : "Choose Desktop, Android, iOS or Tablet.";
 }
 
 /** Review/preview device label: preset name, with emulation called out. */
 export function wizardDeviceLabel(devicePreset: string | undefined, platformOs: string): string {
   const preset = devicePresetById((devicePreset ?? "").trim() || undefined);
   if (!preset) return deviceLabel(platformOs);
-  return isMobilePreset(preset) ? `${preset.label} (mobile emulation)` : preset.label;
+  return isMobilePreset(preset) ? `${deviceCategoryLabel(preset)} (mobile emulation)` : deviceCategoryLabel(preset);
 }
 
 function screenError(screen: string): string | null {

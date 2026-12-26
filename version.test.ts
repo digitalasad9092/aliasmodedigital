@@ -34,7 +34,7 @@ test("AXD Browser version and identity stay aligned across the desktop bundle", 
   expect(cargoToml.match(/^version = "([^"]+)"$/m)?.[1]).toBe(AXD_VERSION);
   const cargoLock = readFileSync(join(root, "src-tauri", "Cargo.lock"), "utf8");
   expect(
-    cargoLock.match(/\[\[package\]\]\r?\nname = "aliasmode-desktop"\r?\nversion = "([^"]+)"/)?.[1],
+    cargoLock.match(/\[\[package\]\]\r?\nname = "axd-browser-desktop"\r?\nversion = "([^"]+)"/)?.[1],
   ).toBe(AXD_VERSION);
 });
 

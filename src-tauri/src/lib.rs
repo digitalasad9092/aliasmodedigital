@@ -615,9 +615,9 @@ pub fn run() {
                     .parent()
                     .ok_or_else(|| boxed("AXD Browser installation directory is unavailable"))?
                     .join(if cfg!(windows) {
-                        "aliasmode-mcp.exe"
+                        "axd-mcp.exe"
                     } else {
-                        "aliasmode-mcp"
+                        "axd-mcp"
                     });
                 if !helper.is_file() {
                     return Err(boxed("installed AXD Browser agent helper is unavailable"));

@@ -27,6 +27,8 @@ export interface MobileEmulationOptions {
   intervalMs?: number;
   log?: (msg: string) => void;
   onClose?: () => void;
+  /** Profile locale for the Accept-Language header, e.g. "en-US". */
+  acceptLanguage?: string;
   WebSocket?: typeof WebSocket;
 }
 
@@ -42,7 +44,7 @@ export function watchMobileEmulation(
   const intervalMs = opts.intervalMs ?? 500;
   const Socket = opts.WebSocket ?? WebSocket;
   const socket = new Socket(ws);
-  const commands = emulationCommands(preset);
+  const commands = emulationCommands(preset, { acceptLanguage: opts.acceptLanguage });
   const pending = new Map<number, (result: any) => void>();
   const applied = new Set<string>();
   let nextId = 1;
@@ -81,7 +83,7 @@ export function watchMobileEmulation(
     for (const command of commands) {
       await send(command.method, command.params, sessionId);
     }
-    opts.log?.(`mobile emulation (${preset.label}) applied to a tab`);
+    opts.log?.(`mobile emulation (${preset.id}) applied to a tab`);
   };
 
   const tick = async () => {

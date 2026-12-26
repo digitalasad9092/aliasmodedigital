@@ -145,7 +145,7 @@ fn read_secret(key: CredentialKey) -> Result<Option<String>, String> {
         Err(error) => {
             let mut bytes = error.into_bytes();
             bytes.zeroize();
-            Err("Windows Credential Manager returned an invalid AliasMode credential".to_owned())
+            Err("Windows Credential Manager returned an invalid AXD Browser credential".to_owned())
         }
     }
 }
@@ -218,7 +218,7 @@ fn read_secret(key: CredentialKey) -> Result<Option<String>, String> {
         Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|error| {
             let mut bytes = error.into_bytes();
             bytes.zeroize();
-            "credential store returned an invalid AliasMode credential".to_owned()
+            "credential store returned an invalid AXD Browser credential".to_owned()
         }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err("credential store could not read the requested credential".to_owned()),

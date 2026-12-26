@@ -31,7 +31,7 @@ export async function prepareMacosBundle(cwd = process.cwd()): Promise<void> {
     mkdirSync(path, { recursive: true });
   }
 
-  await compileSidecar(cwd, join(tauri, "binaries", `aliasmode-sidecar-${rustTarget}`), bunTarget);
+  await compileSidecar(cwd, join(tauri, "binaries", `axd-sidecar-${rustTarget}`), bunTarget);
 
   const build = firefoxBuildForHost();
   const firefox = await installFirefox({ cwd: staging, writeEnv: false });

@@ -35,7 +35,7 @@ English version: [English](README.md)
 - 本地 SQLite 环境存储
 - 便携的会话捕获与恢复
 - AliasMode Local API（兼容 AdsPower，仅限回环）
-- MCP 服务器（`aliasmode-mcp.exe`），内置固定版本的 Playwright MCP 工具集，供 AI 智能体使用
+- MCP 服务器（`axd-mcp.exe`），内置固定版本的 Playwright MCP 工具集，供 AI 智能体使用
 - AliasMode Cloud 客户端，用于可选的环境同步
 
 托管的 AliasMode Cloud 服务与生产基础设施由单独维护。
@@ -130,13 +130,13 @@ AliasMode.exe --import-cloakpit C:\Cloakpit
 
 ## 智能体浏览器自动化
 
-Windows 安装包包含 `aliasmode-mcp.exe`。它通过本地 stdio MCP 将 AI 智能体连接到免费、开源的 AliasMode 客户端。
+Windows 安装包包含 `axd-mcp.exe`。它通过本地 stdio MCP 将 AI 智能体连接到免费、开源的 AliasMode 客户端。
 
 ```powershell
-& "$env:LOCALAPPDATA\AliasMode\aliasmode-mcp.exe" setup --client auto --yes --json
+& "$env:LOCALAPPDATA\AliasMode\axd-mcp.exe" setup --client auto --yes --json
 ```
 
-在 macOS 上，该辅助程序位于 `/Applications/AliasMode.app/Contents/MacOS/aliasmode-mcp`；在 Linux 上位于 `~/.local/share/aliasmode/bin/aliasmode-mcp`。两者接受相同的命令。如需一步完成应用安装并连接智能体客户端，请在 macOS 或 Linux 安装命令的 `bash` 之后加上 `-s -- --agent-setup`。
+在 macOS 上，该辅助程序位于 `/Applications/AliasMode.app/Contents/MacOS/axd-mcp`；在 Linux 上位于 `~/.local/share/aliasmode/bin/axd-mcp`。两者接受相同的命令。如需一步完成应用安装并连接智能体客户端，请在 macOS 或 Linux 安装命令的 `bash` 之后加上 `-s -- --agent-setup`。
 
 设置过程会为已安装的 Claude Code、Codex、OpenClaw 和 Hermes 进行配置。其 JSON 结果还包含通用的 stdio MCP 配置。设置完成后，请重启正在运行的智能体宿主程序，使其加载新的服务器。
 
@@ -147,7 +147,7 @@ Windows 安装包包含 `aliasmode-mcp.exe`。它通过本地 stdio MCP 将 AI �
 高级用户可以通过随包提供的辅助程序创建更多可独立撤销的连接器：
 
 ```powershell
-$aliasmode = "$env:LOCALAPPDATA\AliasMode\aliasmode-mcp.exe"
+$aliasmode = "$env:LOCALAPPDATA\AliasMode\axd-mcp.exe"
 & $aliasmode remote-mcp create --name "Linux Claude"
 & $aliasmode remote-mcp list
 & $aliasmode remote-mcp revoke --id <connector-id>
@@ -158,7 +158,7 @@ $aliasmode = "$env:LOCALAPPDATA\AliasMode\aliasmode-mcp.exe"
 对于同一次安装会话，该辅助程序还提供仅输出 JSON 的命令：
 
 ```powershell
-$aliasmode = "$env:LOCALAPPDATA\AliasMode\aliasmode-mcp.exe"
+$aliasmode = "$env:LOCALAPPDATA\AliasMode\axd-mcp.exe"
 & $aliasmode profiles list --json
 & $aliasmode profiles create --name research --json
 & $aliasmode browser open --profile <profile-id> --headless --json

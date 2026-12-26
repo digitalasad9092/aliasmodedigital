@@ -14,7 +14,7 @@ import { ReplacementBuy, StorePage, useCloudStore } from "./store.tsx";
 import { trackStoreEvent, useStoreEvents } from "./store-events.ts";
 import { TrashPage } from "./trash.tsx";
 import { BulkCreatePage } from "./bulk-create.tsx";
-import { DevicePresetPicker, DevicePresetsPage, MobileProfilesPage } from "./device-presets-ui.tsx";
+import { DevicePresetPicker, MobileProfilesPage } from "./device-presets-ui.tsx";
 import { devicePresetById } from "../device-presets.ts";
 import { parsePastedProxy } from "./proxy-input.ts";
 import { RunOnOpenField, ScriptRunPanel, ScriptsPage } from "./scripts.tsx";
@@ -168,11 +168,10 @@ const REFRESH_MS = 3000;
 const PROFILE_PAGE_SIZE = 50;
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help", string> = {
+const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help", string> = {
   profiles: "Profiles",
   bulk: "Bulk Create",
   mobile: "Mobile Profiles",
-  presets: "Device Presets",
   scripts: "Scripts",
   settings: "Settings",
   extensions: "Extensions",
@@ -1348,7 +1347,7 @@ function App() {
   // "profiles" is the roster; "settings" replaces it in the same content area
   // rather than opening a dialog — Settings outgrew a modal. New profile and
   // Edit stay dialogs: short forms, and a page felt like too much ceremony.
-  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "presets" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help">("profiles");
+  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "agent" | "help">("profiles");
   const [scriptRunOpen, setScriptRunOpen] = useState(false);
   const [scriptRunProfiles, setScriptRunProfiles] = useState<UiProfile[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -3808,9 +3807,6 @@ function App() {
             <Icon name="smartphone" /><span className="navlabel">{t("Mobile Profiles")}</span>
             <span className="cnt">{profiles.filter((profile) => profile.mobileEmulation).length}</span>
           </button>
-          <button type="button" className={`navitem${view === "presets" ? " active" : ""}`} data-tip={t("Device Presets")} title={t("Device Presets")} onClick={() => setView("presets")}>
-            <Icon name="laptop" /><span className="navlabel">{t("Device Presets")}</span>
-          </button>
           <button type="button" className={`navitem${view === "agent" ? " active" : ""}`} data-tip={t("Agent")} title={t("Agent")} onClick={() => setView("agent")}>
             <Icon name="agent" /><span className="navlabel">{t("Agent")}</span>
           </button>
@@ -4149,10 +4145,6 @@ function App() {
           onClose={(profile) => act(profile.id, closeProfile)}
           onEdit={openEdit}
         />
-      </div>
-      ) : view === "presets" ? (
-      <div className="workspace">
-        <DevicePresetsPage canCreate={canEditCloud} onCreateFromPreset={(presetId) => openCreate(presetId)} />
       </div>
       ) : view === "bulk" ? (
       <div className="workspace">
@@ -5162,10 +5154,9 @@ function App() {
             <header><Icon name="smartphone" className="sm" /><h2>{t("Mobile profiles are emulation")}</h2></header>
             <div className="card-body">
               <p>{t("Android and iOS profiles in AXD Browser are mobile browser emulation for device testing: an emulated viewport, device pixel ratio, touch input and a mobile user-agent on top of the desktop engine. They are not a real Android or iOS device or operating system — there is no mobile app store, telephony, carrier or device hardware.")}</p>
-              <p>{t("Chromium profiles get the full emulation. Firefox applies the preset screen, window size, user-agent and touch points, but device pixel ratio is not emulated on Firefox.")}</p>
+              <p>{t("Chromium profiles get the full emulation. Firefox applies the screen, window size, user-agent and touch points, but device pixel ratio is not emulated on Firefox. On Chromium the user-agent, client-hints headers (Sec-CH-UA, platform, mobile, model), Accept-Language, viewport, device pixel ratio and touch all agree with the chosen Android/iOS/Tablet device, so sites see one consistent mobile browser.")}</p>
               <div className="axd-help-actions">
                 <button type="button" className="btn" onClick={() => setView("mobile")}>{t("Mobile Profiles")}</button>
-                <button type="button" className="btn" onClick={() => setView("presets")}>{t("Device Presets")}</button>
               </div>
             </div>
           </section>

@@ -204,7 +204,9 @@ export function listUiProfiles(store: ProfileStore): UiProfile[] {
       mobilePersona: !hasMobilePreset(p) && isMobileUserAgent(p.ua),
       ...(p.devicePreset ? { devicePreset: p.devicePreset } : {}),
       ...(hasMobilePreset(p) ? { mobileEmulation: true } : {}),
-      deviceOs: devicePresetById(p.devicePreset)?.os
+      deviceOs: (devicePresetById(p.devicePreset)?.category === "tablet"
+        ? "tablet"
+        : devicePresetById(p.devicePreset)?.os)
         ?? (/\bandroid\b/i.test(p.ua) ? "android"
           : /\b(?:iphone|ipad|ipod)\b/i.test(p.ua) ? "ios"
           : p.platformOs || platformFromUA(p.ua) || ""),

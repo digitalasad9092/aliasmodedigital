@@ -21,6 +21,7 @@ import {
 } from "./profile-wizard.ts";
 import type { SavedProxyView } from "../proxy-tools-types.ts";
 import { DevicePresetPicker } from "./device-presets-ui.tsx";
+import { choiceForPreset, devicePresetById, presetIdForChoice } from "../device-presets.ts";
 
 interface BulkResult {
   name: string;
@@ -118,7 +119,7 @@ export function BulkCreatePage(props: BulkCreatePageProps) {
     const pool = [...savedProxies];
     let createdAny = false;
     try {
-      for (const name of names) {
+      for (const [index, name] of names.entries()) {
         if (cancelRef.current) {
           setResults((current) => [...current, { name, ok: false, detail: t("Not attempted — run stopped") }]);
           continue;
@@ -159,7 +160,7 @@ export function BulkCreatePage(props: BulkCreatePageProps) {
               : {}),
             group: input.group,
             ...(platformOs && !devicePreset ? { platformOs } : {}),
-            ...(devicePreset ? { devicePreset } : {}),
+            ...(devicePreset ? { devicePreset: presetIdForChoice(choiceForPreset(devicePresetById(devicePreset)), index) ?? devicePreset } : {}),
             proxy,
           });
           if (r.ok) {

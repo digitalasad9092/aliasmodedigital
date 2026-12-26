@@ -109,3 +109,33 @@ test("preset summary names screen, DPR and touch", () => {
   expect(devicePresetSummary(devicePresetById("android-galaxy-s24")!)).toContain("360×780");
   expect(devicePresetSummary(devicePresetById("windows-desktop")!)).toContain("no touch");
 });
+
+test("device choices map to internal presets without exposing models", async () => {
+  const { DEVICE_CHOICES, choiceForPreset, deviceCategoryLabel, presetIdForChoice, userAgentMetadata } =
+    await import("./device-presets.ts");
+  expect(DEVICE_CHOICES.map((c) => c.label)).toEqual(["Desktop", "Android", "iOS", "Tablet"]);
+  expect(presetIdForChoice("desktop")).toBeUndefined();
+  expect(presetIdForChoice("android", 0)).toBe("android-pixel-8");
+  expect(presetIdForChoice("android", 1)).toBe("android-galaxy-s24");
+  expect(presetIdForChoice("ios", 0)).toBe("iphone-15-pro");
+  expect(choiceForPreset(devicePresetById("ipad-air"))).toBe("tablet");
+  expect(deviceCategoryLabel(devicePresetById("android-galaxy-s24"))).toBe("Android");
+  expect(deviceCategoryLabel(devicePresetById("iphone-se"))).toBe("iOS");
+  expect(deviceCategoryLabel(devicePresetById("ipad-pro-11"))).toBe("Tablet");
+
+  const android = emulationCommands(devicePresetById("android-pixel-8")!, { acceptLanguage: "en-US" });
+  const ua = android[2]!.params as any;
+  expect(ua.acceptLanguage).toBe("en-US");
+  expect(ua.userAgentMetadata).toMatchObject({
+    platform: "Android", platformVersion: "14.0.0", model: "Pixel 8", mobile: true,
+  });
+  expect(ua.userAgentMetadata.brands).toContainEqual({ brand: "Google Chrome", version: "126" });
+  expect(ua.userAgentMetadata.fullVersionList).toContainEqual({ brand: "Chromium", version: "126.0.0.0" });
+
+  const ios = userAgentMetadata(devicePresetById("iphone-15-pro")!) as any;
+  expect(ios).toMatchObject({ platform: "iOS", platformVersion: "17.4.0", model: "iPhone", mobile: true });
+  expect(ios.brands).toEqual([]);
+
+  const tablet = userAgentMetadata(devicePresetById("android-tablet-pixel")!) as any;
+  expect(tablet).toMatchObject({ platform: "Android", model: "Pixel Tablet", mobile: false });
+});

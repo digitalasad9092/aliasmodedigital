@@ -320,7 +320,7 @@ export function serveDashboard(opts: DashboardServerOptions) {
   const scripts = library && agentNonce && runner ? { library, nonce: agentNonce, python, runner, scheduler } : undefined;
   // The hub and the in-process host share this object, so they see the runner set here.
   if (scripts) agentControlDeps.scripts = scripts;
-  // The desktop app drives browsers through its packaged `aliasmode-mcp` helper; a source checkout
+  // The desktop app drives browsers through its packaged `axd-mcp` helper; a source checkout
   // runs the same MCP host inside this server.
   const packaged = resolvePlaywrightRuntime().kind === "packaged";
   const agentControl = agentHub ?? new AgentControlHub(agentControlDeps);
@@ -329,7 +329,7 @@ export function serveDashboard(opts: DashboardServerOptions) {
     scope: () => runtimeMode === "cloud" ? opts.cloudConnection?.accountId() : "local",
     openTools: packaged
       ? (filesDir) => new McpHelperSession(() => spawnMcpHelper(
-        join(dirname(process.execPath), process.platform === "win32" ? "aliasmode-mcp.exe" : "aliasmode-mcp"),
+        join(dirname(process.execPath), process.platform === "win32" ? "axd-mcp.exe" : "axd-mcp"),
         helperEnvironment(),
         filesDir,
       ))

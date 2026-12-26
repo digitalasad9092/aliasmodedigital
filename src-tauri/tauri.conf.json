@@ -24,7 +24,7 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/aliasmode-sidecar"
+      "binaries/axd-sidecar"
     ],
     "resources": {
       "resources/firefox/": "firefox/",

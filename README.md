@@ -39,7 +39,7 @@ This repository is the complete Apache-2.0 desktop application and local runtime
 - Local SQLite profile storage
 - Portable session capture and restore
 - AliasMode Local API (AdsPower-compatible, loopback only)
-- MCP server (`aliasmode-mcp.exe`) with the pinned Playwright MCP tool set for AI agents
+- MCP server (`axd-mcp.exe`) with the pinned Playwright MCP tool set for AI agents
 - AliasMode Cloud client for optional profile synchronization
 
 The managed AliasMode Cloud service and production infrastructure are maintained separately.
@@ -134,13 +134,13 @@ Use `--cloakpit-profile-root <dir>` if AliasMode reports browser data in multipl
 
 ## Agent browser automation
 
-The Windows installer includes `aliasmode-mcp.exe`. It connects AI agents to the free, open-source AliasMode client through local stdio MCP.
+The Windows installer includes `axd-mcp.exe`. It connects AI agents to the free, open-source AXD Browser client through local stdio MCP.
 
 ```powershell
-& "$env:LOCALAPPDATA\AliasMode\aliasmode-mcp.exe" setup --client auto --yes --json
+& "$env:LOCALAPPDATA\AXD Browser\axd-mcp.exe" setup --client auto --yes --json
 ```
 
-On macOS the helper is `/Applications/AliasMode.app/Contents/MacOS/aliasmode-mcp`, and on Linux it is `~/.local/share/aliasmode/bin/aliasmode-mcp`. Both take the same commands. To install the app and connect the agent clients in one step, add `-s -- --agent-setup` after `bash` in the macOS or Linux install command.
+On macOS the helper is `/Applications/AliasMode.app/Contents/MacOS/axd-mcp`, and on Linux it is `~/.local/share/aliasmode/bin/axd-mcp`. Both take the same commands. To install the app and connect the agent clients in one step, add `-s -- --agent-setup` after `bash` in the macOS or Linux install command.
 
 Setup configures Claude Code, Codex, OpenClaw, and Hermes when installed. Its JSON result also includes generic stdio MCP configuration. Restart an active agent harness after setup so it loads the new server.
 
@@ -151,7 +151,7 @@ Cloud mode can also expose one specific Windows installation to a remote Streama
 Advanced users can create additional independently revocable connectors from the packaged helper:
 
 ```powershell
-$aliasmode = "$env:LOCALAPPDATA\AliasMode\aliasmode-mcp.exe"
+$aliasmode = "$env:LOCALAPPDATA\AXD Browser\axd-mcp.exe"
 & $aliasmode remote-mcp create --name "Linux Claude"
 & $aliasmode remote-mcp list
 & $aliasmode remote-mcp revoke --id <connector-id>
@@ -162,7 +162,7 @@ The Settings access key is stored in Windows Credential Manager. Extra keys crea
 For the same installation session, the helper also provides JSON-only commands:
 
 ```powershell
-$aliasmode = "$env:LOCALAPPDATA\AliasMode\aliasmode-mcp.exe"
+$aliasmode = "$env:LOCALAPPDATA\AXD Browser\axd-mcp.exe"
 & $aliasmode profiles list --json
 & $aliasmode profiles create --name research --json
 & $aliasmode browser open --profile <profile-id> --headless --json

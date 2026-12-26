@@ -1769,6 +1769,7 @@ export class Launcher {
     const profileId = profile.id;
     this.mobileEmulations.get(profileId)?.stop();
     const watcher = this.watchMobileEmulationFn(ws, preset!, {
+      acceptLanguage: profile.locale,
       log: (msg) => this.log(`${profileId}: ${msg}`),
       onClose: () => { if (this.mobileEmulations.get(profileId) === watcher) this.mobileEmulations.delete(profileId); },
     });

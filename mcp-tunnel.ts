@@ -58,7 +58,7 @@ export function helperEnvironment(): NodeJS.ProcessEnv {
 }
 
 function defaultHelperPath(): string {
-  return join(dirname(process.execPath), process.platform === "win32" ? "aliasmode-mcp.exe" : "aliasmode-mcp");
+  return join(dirname(process.execPath), process.platform === "win32" ? "axd-mcp.exe" : "axd-mcp");
 }
 
 function tunnelUrl(baseUrl: string): string {
