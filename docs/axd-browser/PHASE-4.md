@@ -1,5 +1,12 @@
 # AXD Browser — Phase 4: Advanced mobile profile system
 
+> **Superseded 2026-12-27 (round 7):** the user asked for mobile profiles
+> to be removed completely. The feature described below no longer exists
+> in the app: no device picker, no filter tabs, no emulation watcher.
+> Existing mobile-preset profiles normalize to desktop profiles on load
+> with data/logins preserved. See `TESTBUILD-FIXES-7.md`. This file is
+> kept as the historical record of the Phase 4 work.
+
 Date: 2026-12-26
 Branch: `axd-browser-v2`
 

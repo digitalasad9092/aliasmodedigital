@@ -2455,3 +2455,16 @@ table tbody tr:hover { background: var(--surface-hover); }
   .axd-wizard-review dl > div { flex-direction: column; gap: 2px; }
   .axd-wizard-review dd { text-align: left; }
 }
+
+/* Round 7: immediate feedback on the Open button while a profile launches. */
+.btn-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: axd-btn-spin 0.7s linear infinite;
+  flex: none;
+}
+@keyframes axd-btn-spin { to { transform: rotate(360deg); } }

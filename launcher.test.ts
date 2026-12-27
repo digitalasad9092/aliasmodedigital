@@ -2183,19 +2183,13 @@ test("buildArgs never forwards startup URLs to chromium argv", () => {
   store.close();
 });
 
-test("buildArgs opens fresh interactive launches on the AXD splash, never restore/headless", () => {
+test("buildArgs never opens a splash page (removed in round 7)", () => {
   const store = seeded();
   const f = fleet();
   const launcher = new Launcher({ store, binaryPath: "/fake", spawn: f.spawn, fetch: f.fetchFn });
   const profile = store.getProfile("k1d0cd11")!;
-  const splash = (args: string[]) => args.some((a) => a.startsWith("data:text/html") && a.includes("AXD%20Browser"));
-  // Default (automation-style) args: no splash.
-  expect(splash(launcher.buildArgs(profile, 9333, "/data", []))).toBe(false);
-  // Fresh interactive launch: splash instead of a white blank tab.
-  expect(splash(launcher.buildArgs(profile, 9333, "/data", [], undefined, false, false, undefined, false, undefined, false, true))).toBe(true);
-  // Session restore paints its own tabs; headless has no window to paint.
-  expect(splash(launcher.buildArgs(profile, 9333, "/data", [], undefined, false, true, undefined, false, undefined, false, true))).toBe(false);
-  expect(splash(launcher.buildArgs(profile, 9333, "/data", [], undefined, true, false, undefined, false, undefined, false, true))).toBe(false);
+  const args = launcher.buildArgs(profile, 9333, "/data", []);
+  expect(args.some((a) => a.startsWith("data:text/html"))).toBe(false);
   store.close();
 });
 
@@ -4532,10 +4526,10 @@ test("resetUserData deletes a closed profile's whole dir, refuses unsafe or open
   // A profile named after the Cloud folder would hold every Cloud profile; one that differs only in case shares this folder.
   const cloudDir = join(dataRoot, "cloud-cache", "cloud1");
   mkdirSync(cloudDir, { recursive: true });
-  store.upsertProfile({ ...store.getProfile("k1d0cd11")!, id: "cloud-cache" });
+  store.upsertProfile({ ...store.getProfile("k1d0cd11")!, id: "cloud-cache", fingerprintSeed: 987654321 });
   await expect(launcher.resetUserData("cloud-cache")).rejects.toThrow("unsafe");
   expect(existsSync(cloudDir)).toBe(true);
-  store.upsertProfile({ ...store.getProfile("k1d0cd11")!, id: "K1D0CD11" });
+  store.upsertProfile({ ...store.getProfile("k1d0cd11")!, id: "K1D0CD11", fingerprintSeed: 987654322 });
   await expect(launcher.resetUserData("k1d0cd11")).rejects.toThrow("letter case");
   expect(killed).toEqual([]);
   expect(existsSync(join(profileDir, "Default", "Network", "Cookies"))).toBe(true);

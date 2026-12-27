@@ -559,8 +559,15 @@ test.each([
   expect(browser(cloak.id)).toEqual(["chromium", undefined, cloak.hardware!.cores]);
   expect(browser(beta.id)).toEqual(["chromium", "aliasmode", undefined]);
   expect(browser(firefox.id)).toEqual(["firefox", undefined, undefined]);
-  expect(browser("k1older1")).toEqual(["chromium", undefined, cloak.hardware!.cores]);
-  expect(browser("k1sheet1")).toEqual(["chromium", undefined, cloak.hardware!.cores]);
+  // Round 7: clones of cloak under new ids are reseeded (unique fingerprint),
+  // so their seed-derived hardware is their own, not cloak's.
+  for (const cloneId of ["k1older1", "k1sheet1"]) {
+    const clone = store.getProfile(cloneId)!;
+    expect(clone.engine ?? "chromium").toBe("chromium");
+    expect(clone.chromiumRuntime).toBeUndefined();
+    expect(clone.fingerprintSeed).not.toBe(cloak.fingerprintSeed);
+    expect(clone.hardware?.cores).toBeGreaterThanOrEqual(1);
+  }
   expect(browser("k1sheet2")).toEqual(["chromium", "aliasmode", undefined]);
   // A saved profile keeps its browser.
   expect(browser("k1saved1")).toEqual(["chromium", undefined, store.getProfile("k1saved1")!.hardware?.cores]);

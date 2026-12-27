@@ -46,14 +46,15 @@ describe("AXD test-build fixes (2026-12-26 Windows install feedback)", () => {
     expect(profile.screenWidth).toBe(393);
   });
 
-  test("mobile emulation profile gets no phone-sized fingerprint-screen flags", () => {
+  test("desktop profile flags carry its screen and desktop platform (mobile removed round 7)", () => {
     const flags = deriveFingerprintFlags({
-      fingerprintSeed: 42, screenWidth: 393, screenHeight: 852,
-      platformOs: "windows", ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
-      devicePreset: "iphone-15-pro", timezone: "", locale: "",
+      fingerprintSeed: 42, screenWidth: 1920, screenHeight: 1080,
+      platformOs: "windows", ua: "",
+      timezone: "", locale: "",
     } as never);
-    expect(flags.some((flag) => flag.startsWith("--fingerprint-screen"))).toBe(false);
+    expect(flags).toContain("--fingerprint-screen-width=1920");
     expect(flags).toContain("--fingerprint-platform=windows");
+    expect(flags.some((flag) => flag.includes("ios") || flag.includes("android"))).toBe(false);
   });
 
   test("AXD icons are embedded and materialise for the bundle build", () => {

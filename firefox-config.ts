@@ -11,11 +11,11 @@ import { isIP } from "node:net";
 import { availableParallelism } from "node:os";
 import type { ChromiumRuntime, FirefoxProfileConfig, JsonValue, Profile, ProfileEngine } from "./types.ts";
 import fonts from "camoufox-js/dist/mappings/fonts.config.js";
-import { deterministicSeed, launchWindowSize, platformFromUA, seedFraction } from "./fingerprint.ts";
+import { convertMobilePersonaToDesktop, deterministicSeed, isMobileUserAgent, launchWindowSize, platformFromUA, seedFraction } from "./fingerprint.ts";
 import { localeForTimezone, normalizeProfileLocale } from "./profile-locale.ts";
 import { firefoxMediaDevices, firefoxSpeechdGrid, firefoxVoices, type PersonaOs } from "./firefox-media.ts";
 import type { ProfileGeolocation } from "./geoip.ts";
-import { devicePresetById, isMobilePreset, type DevicePreset } from "./device-presets.ts";
+import { hasMobilePreset } from "./device-presets.ts";
 
 const generatorAssetInputs = [
   ["fingerprint-network-definition.zip", fingerprintNetworkDefinitionPath],
@@ -259,31 +259,7 @@ function fitDesktopPersona(config: Record<string, JsonValue>, os: PersonaOs): vo
   config["navigator.maxTouchPoints"] = 0;
 }
 
-/**
- * AXD Phase 4: what Firefox genuinely supports of a mobile/tablet preset —
- * the stored screen/window size, the user-agent, touch points and the full
- * available screen, through the same Camoufox config keys creation uses.
- * Device pixel ratio and CDP-style touch/viewport emulation have no Firefox
- * equivalent here; Chromium is the recommended engine for mobile presets.
- */
-export function applyFirefoxDevicePresetConfig(config: Record<string, JsonValue>, preset: DevicePreset): void {
-  if (!isMobilePreset(preset)) return;
-  config["navigator.userAgent"] = preset.userAgent;
-  config["headers.User-Agent"] = preset.userAgent;
-  config["navigator.maxTouchPoints"] = preset.maxTouchPoints;
-  config["screen.width"] = preset.screenWidth;
-  config["screen.height"] = preset.screenHeight;
-  config["screen.availLeft"] = 0;
-  config["screen.availTop"] = 0;
-  config["screen.availWidth"] = preset.screenWidth;
-  config["screen.availHeight"] = preset.screenHeight;
-  config["window.outerWidth"] = preset.viewportWidth;
-  config["window.innerWidth"] = preset.viewportWidth;
-  config["window.outerHeight"] = preset.viewportHeight;
-  config["window.innerHeight"] = preset.viewportHeight;
-}
-
-/** Undo a mobile/tablet preset's Firefox config values (preset cleared in edit). */
+/** Undo a legacy mobile/tablet preset's Firefox config values (preset cleared in edit). */
 export function clearFirefoxDevicePreset(profile: Profile): void {
   if (!profile.firefox) return;
   const config = { ...profile.firefox.config };
@@ -301,13 +277,47 @@ export function clearFirefoxDevicePreset(profile: Profile): void {
   profile.firefox = { ...profile.firefox, config };
 }
 
-/** Store the preset's Firefox config values on the profile (create/edit). */
-export function applyFirefoxDevicePreset(profile: Profile): void {
-  const preset = devicePresetById(profile.devicePreset);
-  if (!profile.firefox || !preset || !isMobilePreset(preset)) return;
-  const config = { ...profile.firefox.config };
-  applyFirefoxDevicePresetConfig(config, preset);
-  profile.firefox = { ...profile.firefox, config };
+/**
+ * Round 7: mobile profiles were removed. A profile created with a legacy
+ * Android/iOS/Tablet preset is normalized to a normal desktop profile in
+ * place — same id, storage, cookies/logins, proxy, timezone/locale and
+ * fingerprint seed; only the preset, its mobile UA and its phone-sized
+ * screen are replaced with a coherent desktop persona. Idempotent: a
+ * profile without a preset is returned unchanged (imported mobile personas
+ * without a preset keep the explicit conversion flow in the UI).
+ */
+export function normalizeLegacyMobileProfile(profile: Profile): Profile {
+  if (!profile.devicePreset) return profile;
+  const wasMobile = hasMobilePreset(profile);
+  const next: Profile = { ...profile };
+  delete next.devicePreset;
+  if (!wasMobile) return next; // desktop preset: screen/UA already coherent
+  if (next.firefox) {
+    clearFirefoxDevicePreset(next);
+    // The preset's phone-sized screen must not survive as a desktop screen.
+    if (next.screenWidth < 1024 || next.screenHeight < 600 || next.screenWidth < next.screenHeight) {
+      setFirefoxScreen(next, 1920, 1080);
+    }
+    const width = next.firefox.config["screen.width"];
+    const height = next.firefox.config["screen.height"];
+    if (typeof width === "number" && typeof height === "number") {
+      next.screenWidth = width;
+      next.screenHeight = height;
+    }
+    return next;
+  }
+  if (isMobileUserAgent(next.ua)) {
+    const converted = convertMobilePersonaToDesktop(next).profile;
+    // Keep the stored desktop engine persona the mobile profile already had.
+    return { ...converted, platformOs: next.platformOs || converted.platformOs };
+  }
+  // Mobile preset but a desktop/blank UA (edited later): only the
+  // phone-sized screen needs replacing.
+  if (next.screenWidth < 1024 || next.screenHeight < 600 || next.screenWidth < next.screenHeight) {
+    next.screenWidth = 1920;
+    next.screenHeight = 1080;
+  }
+  return next;
 }
 
 /**
@@ -431,10 +441,6 @@ export function firefoxLaunchConfig(
   // Without a proxy, the computer's IPv6 address is the same for every profile on it.
   if (!profile.proxy) config["network:ipv4Only"] ??= true;
   fitDesktopPersona(config, os);
-  // A mobile/tablet emulation preset re-applies its UA/touch/screen after the
-  // desktop fit above would reset them (see applyFirefoxDevicePresetConfig).
-  const devicePreset = devicePresetById(profile.devicePreset);
-  if (devicePreset) applyFirefoxDevicePresetConfig(config, devicePreset);
   fitFirefoxWindow(config, hostAvail);
   if (softwareHost) {
     for (const key of Object.keys(config)) if (/^webGl2?:/.test(key)) delete config[key];

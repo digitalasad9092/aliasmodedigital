@@ -39,7 +39,9 @@ function stored(index: number, seed: number, overrides: Partial<Profile>): Profi
 
 const PROFILES: Profile[] = SEEDS.flatMap((seed, index) => [
   stored(index, seed, { id: `a${index}x${seed % 1000}`, engine: "chromium", chromiumRuntime: "aliasmode", ...(index === 3 ? { hardware: { cores: 2 } } : {}) }),
-  stored(index, seed, { id: `c${index}x${seed % 1000}`, engine: "chromium", hardware: { cores: [8, 12, 16][index % 3]! } }),
+  // Round 7: seeds are unique per profile, so the Cloak twin gets its own
+  // deterministic seed instead of sharing the AXD Chromium one's.
+  stored(index, seed === 4294967295 ? 4294967294 : seed + 1000003, { id: `c${index}x${seed % 1000}`, engine: "chromium", hardware: { cores: [8, 12, 16][index % 3]! } }),
 ]);
 
 const HOSTS = [["win32", "x64"], ["linux", "x64"], ["darwin", "arm64"], ["darwin", "x64"]] as const;

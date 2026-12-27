@@ -21,8 +21,8 @@ import type {
   ProfileEngine,
   ProxySpec,
 } from "./types.ts";
-import { completeProfileFingerprint, normalizeChromiumRuntime, normalizeProfileEngine } from "./firefox-config.ts";
-import { normalizeProfileHardware, normalizeProfileIdentity } from "./fingerprint.ts";
+import { completeProfileFingerprint, normalizeChromiumRuntime, normalizeLegacyMobileProfile, normalizeProfileEngine } from "./firefox-config.ts";
+import { fingerprintTupleHash, generateProfileHardware, normalizeProfileHardware, normalizeProfileIdentity, randomFingerprintSeed } from "./fingerprint.ts";
 import { normalizeProxySpec } from "./proxy.ts";
 import { assertSafeProfileId } from "./profile-id.ts";
 import { assertValidProfile } from "./profile-validation.ts";
@@ -308,7 +308,129 @@ export class ProfileStore {
         /* column already exists */
       }
     }
+    try {
+      this.db.exec(`ALTER TABLE profiles ADD COLUMN fingerprint_tuple_hash TEXT NOT NULL DEFAULT ''`);
+    } catch {
+      /* column already exists */
+    }
     this.completeClosedFingerprints();
+    this.migrateFingerprintUniqueness();
+  }
+
+  /**
+   * Round 7: fingerprint seeds (and full fingerprint tuples) are unique
+   * across ALL profiles, including Trash — a restored profile must never
+   * collide with one created while it was trashed. Existing duplicates
+   * (possible before this round: unchecked generation, imports, manual
+   * seed edits) are reseeded first, oldest profile keeps its seed, then
+   * unique indexes make the guarantee structural.
+   */
+  private migrateFingerprintUniqueness(): void {
+    this.transaction(() => {
+      const rows = this.db.query<any, []>(
+        `SELECT * FROM profiles ORDER BY created_at ASC, rowid ASC`,
+      ).all();
+      const seenSeeds = new Set<number>();
+      const update = this.db.query(
+        `UPDATE profiles SET fingerprint_seed = ?, hardware_json = ?, fingerprint_tuple_hash = ? WHERE id = ?`,
+      );
+      for (const row of rows) {
+        let profile: Profile;
+        try { profile = rowToProfile(row); } catch { continue; }
+        if (seenSeeds.has(profile.fingerprintSeed)) {
+          let seed = randomFingerprintSeed();
+          while (seenSeeds.has(seed)) seed = randomFingerprintSeed();
+          profile = { ...profile, fingerprintSeed: seed };
+          if ((profile.engine ?? "chromium") === "chromium" && !profile.chromiumRuntime && profile.hardware) {
+            profile.hardware = generateProfileHardware(seed);
+          }
+          delete profile.fpExpected;
+          delete profile.fpVerdict;
+          this.db.query(`UPDATE profiles SET fp_expected_json = '', fp_verdict_json = '' WHERE id = ?`).run(profile.id);
+        }
+        seenSeeds.add(profile.fingerprintSeed);
+        const hash = fingerprintTupleHash(profile);
+        if (row.fingerprint_tuple_hash !== hash || row.fingerprint_seed !== profile.fingerprintSeed) {
+          update.run(
+            profile.fingerprintSeed,
+            profile.hardware ? JSON.stringify(profile.hardware) : (row.hardware_json ?? ""),
+            hash,
+            profile.id,
+          );
+        }
+      }
+    })();
+    this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS profiles_fingerprint_seed_unique ON profiles(fingerprint_seed)`);
+    this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS profiles_fingerprint_tuple_unique ON profiles(fingerprint_tuple_hash) WHERE fingerprint_tuple_hash <> ''`);
+  }
+
+  /** True when any profile row (including Trash) uses this id. */
+  hasProfileId(id: string): boolean {
+    return !!this.db.query(`SELECT 1 FROM profiles WHERE id = ?`).get(id);
+  }
+
+  /** True when another profile (including Trash) already uses this seed. */
+  seedTaken(seed: number, exceptId?: string): boolean {
+    return !!this.db.query(`SELECT 1 FROM profiles WHERE fingerprint_seed = ? AND id <> ?`).get(seed, exceptId ?? "");
+  }
+
+  /** Every fingerprint seed in use, including Trash. */
+  listSeeds(): Set<number> {
+    const rows = this.db.query<{ fingerprint_seed: number }, []>(`SELECT fingerprint_seed FROM profiles`).all();
+    return new Set(rows.map((row) => row.fingerprint_seed));
+  }
+
+  /**
+   * Make a not-yet-saved profile's fingerprint unique against the whole
+   * store (including Trash) and, optionally, a batch being built: if its
+   * seed or full tuple is taken, draw a fresh crypto-random seed (redrawing
+   * seed-derived hardware) until both are free. Returns true when reseeded.
+   * Bounded; the unique indexes are the backstop.
+   */
+  ensureUniqueFingerprint(profile: Profile, batchSeeds?: Set<number>): boolean {
+    let reseeded = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const seedClash = this.seedTaken(profile.fingerprintSeed, profile.id)
+        || (batchSeeds?.has(profile.fingerprintSeed) ?? false);
+      const tupleClash = !seedClash && !!this.db.query(
+        `SELECT 1 FROM profiles WHERE fingerprint_tuple_hash = ? AND id <> ?`,
+      ).get(fingerprintTupleHash(profile), profile.id);
+      if (!seedClash && !tupleClash) {
+        batchSeeds?.add(profile.fingerprintSeed);
+        return reseeded;
+      }
+      let seed = randomFingerprintSeed();
+      while (seed === profile.fingerprintSeed) seed = randomFingerprintSeed();
+      profile.fingerprintSeed = seed;
+      if ((profile.engine ?? "chromium") === "chromium" && !profile.chromiumRuntime && profile.hardware) {
+        profile.hardware = generateProfileHardware(seed);
+      }
+      delete profile.fpExpected;
+      delete profile.fpVerdict;
+      reseeded = true;
+    }
+    throw new Error("could not generate a unique fingerprint");
+  }
+
+  /**
+   * Insert a brand-new profile with a guaranteed-unique fingerprint:
+   * build, enforce seed/tuple uniqueness against the store (including
+   * Trash), insert; on a unique-index race rebuild and retry (bounded).
+   */
+  insertNewProfile(build: () => Profile, maxAttempts = 20): Profile {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const profile = build();
+      this.ensureUniqueFingerprint(profile);
+      try {
+        this.upsertProfile(profile);
+        return profile;
+      } catch (error) {
+        lastError = error;
+        if (!/unique|constraint/i.test(error instanceof Error ? error.message : String(error))) throw error;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("could not insert a unique profile");
   }
 
   private completeClosedFingerprints(profileId?: string): void {
@@ -360,6 +482,8 @@ export class ProfileStore {
 
   /** Insert or replace a profile's identity. Preserves the existing seeded flag. */
   upsertProfile(p: Profile): void {
+    // Legacy mobile-preset profiles persist as desktop profiles (round 7).
+    p = normalizeLegacyMobileProfile(p);
     // Defense in depth for direct hub/API/remote callers that bypass the import
     // parser. Invalid full-profile JSON must never reach persistent identity.
     assertValidProfile(p);
@@ -382,6 +506,14 @@ export class ProfileStore {
     if (existing && storedProfileEngine(existing.engine) !== browser.engine) {
       throw new Error("profile engine cannot change in place");
     }
+    // Round 7: a brand-new profile id arriving with a seed/tuple another
+    // profile already uses (clone, import, API caller) is reseeded, never
+    // saved as a fingerprint clone. Editing an existing profile onto
+    // another profile's seed still rejects via the unique index below.
+    if (!existing) {
+      p = { ...p };
+      this.ensureUniqueFingerprint(p);
+    }
     const chromiumRuntime = normalizeChromiumRuntime(p.chromiumRuntime, browser.engine);
     if (existing && storedRuntime !== chromiumRuntime) {
       throw new Error("profile Chromium runtime cannot change in place");
@@ -389,16 +521,17 @@ export class ProfileStore {
     const hardware = normalizeProfileHardware(p.hardware);
     const hardwareJson = hardware ? JSON.stringify(hardware) : "";
     const seeded = existing ? existing.seeded : p.seeded ? 1 : 0;
+    try {
     this.db
       .query(
         `INSERT INTO profiles
            (id, engine, chromium_runtime, hardware_json, firefox_config_json, acc_id, name, "group", platform, username, password, email, email_password, twofa, proxy_json, proxy_error, extensions_json, tags_json, custom_no, ua, timezone, timezone_manual, locale_manual, block_media, locale,
-            screen_width, screen_height, fingerprint_seed, platform_os, device_preset, fp_observed_json, fp_expected_json, fp_verdict_json, cookies_json, seeded, created_at)
+            screen_width, screen_height, fingerprint_seed, platform_os, device_preset, fingerprint_tuple_hash, fp_observed_json, fp_expected_json, fp_verdict_json, cookies_json, seeded, created_at)
          -- fp_verdict_json is literal '': a verdict is a COMPUTED fact, written
          -- only by saveObservedFingerprint from a real measurement. If a caller
          -- could supply one, an import could hand itself a "verified" badge and
          -- the badge would mean nothing.
-         VALUES ($id,$engine,$chromiumRuntime,$hardware,$firefox,$acc,$name,$group,$platform,$user,$pass,$email,$emailPass,$twofa,$proxy,$proxyError,$ext,$tags,$customNo,$ua,$tz,$tzManual,$localeManual,$blockMedia,$locale,$w,$h,$seed,$platformOs,$devicePreset,$fpObserved,$fpExpected,'',$cookies,$seeded,$created)
+         VALUES ($id,$engine,$chromiumRuntime,$hardware,$firefox,$acc,$name,$group,$platform,$user,$pass,$email,$emailPass,$twofa,$proxy,$proxyError,$ext,$tags,$customNo,$ua,$tz,$tzManual,$localeManual,$blockMedia,$locale,$w,$h,$seed,$platformOs,$devicePreset,$tupleHash,$fpObserved,$fpExpected,'',$cookies,$seeded,$created)
          ON CONFLICT(id) DO UPDATE SET
            engine=$engine, firefox_config_json=$firefox, hardware_json=$hardware, timezone_manual=$tzManual, locale_manual=$localeManual, block_media=$blockMedia,
            acc_id=$acc, name=$name, "group"=$group, platform=$platform, username=$user, password=$pass,
@@ -425,7 +558,7 @@ export class ProfileStore {
              ELSE ''
            END,
            screen_width=$w, screen_height=$h, locale=$locale,
-           fingerprint_seed=$seed, platform_os=$platformOs, device_preset=$devicePreset,
+           fingerprint_seed=$seed, platform_os=$platformOs, device_preset=$devicePreset, fingerprint_tuple_hash=$tupleHash,
            -- An ordinary profile edit carries no capture. Preserving the stored
            -- one keeps a rename from erasing a measurement that is still true.
            fp_observed_json = CASE WHEN $fpObserved <> '' THEN $fpObserved ELSE fp_observed_json END,
@@ -479,8 +612,15 @@ export class ProfileStore {
         // Set on INSERT; preserved on re-import (the ON CONFLICT clause never
         // updates created_at). New profiles get a real timestamp; rows imported
         // before this column stay 0 (creation time was never recorded then).
+        $tupleHash: fingerprintTupleHash({ ...p, engine: browser.engine, chromiumRuntime, hardware, ...(browser.firefox ? { firefox: browser.firefox } : {}) }),
         $created: Date.now(),
       });
+    } catch (error) {
+      if (/unique|constraint/i.test(error instanceof Error ? error.message : String(error))) {
+        throw new Error("fingerprint seed is already used by another profile; each profile must keep its own fingerprint");
+      }
+      throw error;
+    }
     // An edit or re-import that omits the display scale keeps it; a Cloud copy that carries one sets it.
     if (p.displayScale !== undefined) this.setDisplayScale(p.id, p.displayScale);
     // The identity is fixed at creation: an edit or re-import that omits it keeps it; a Cloud copy that carries one sets it.
@@ -575,9 +715,9 @@ export class ProfileStore {
   }
 
   /** What a Cloud roster row shows from the local copy, read in one query without parsing whole profiles. */
-  listRosterFields(): Map<string, Pick<Profile, "engine" | "chromiumRuntime" | "proxy" | "proxyError" | "devicePreset">> {
+  listRosterFields(): Map<string, Pick<Profile, "engine" | "chromiumRuntime" | "proxy" | "proxyError" | "platformOs">> {
     const rows = this.db.query<any, []>(
-      `SELECT id, engine, chromium_runtime, proxy_json, proxy_error, device_preset FROM profiles WHERE trashed_at = 0`,
+      `SELECT id, engine, chromium_runtime, proxy_json, proxy_error, platform_os FROM profiles WHERE trashed_at = 0`,
     ).all();
     return new Map(rows.map((row) => {
       const engine = storedProfileEngine(row.engine);
@@ -587,7 +727,7 @@ export class ProfileStore {
         ...(engine === "chromium" && row.chromium_runtime === "aliasmode" ? { chromiumRuntime: "aliasmode" as const } : {}),
         proxy: stored.proxy,
         ...(stored.error ? { proxyError: stored.error } : {}),
-        ...(row.device_preset ? { devicePreset: row.device_preset } : {}),
+        ...(row.platform_os ? { platformOs: row.platform_os } : {}),
       }];
     }));
   }
@@ -1265,7 +1405,7 @@ function optionalJson<T>(key: string, raw: unknown): Record<string, T> {
 function rowToProfile(row: any): Profile {
   const browser = normalizeProfileEngine(row.engine, readStoredFirefoxConfig(row.firefox_config_json));
   const stored = readStoredProxy(row.proxy_json, row.proxy_error);
-  return {
+  const profile: Profile = {
     id: row.id,
     engine: browser.engine,
     ...(row.chromium_runtime ? { chromiumRuntime: normalizeChromiumRuntime(row.chromium_runtime, browser.engine) } : {}),
@@ -1304,6 +1444,9 @@ function rowToProfile(row: any): Profile {
     cookies: safeParse<CookieRecord[]>(row.cookies_json, []),
     seeded: Boolean(row.seeded),
   };
+  // Legacy mobile-preset profiles read back as desktop profiles (round 7);
+  // the next save persists the cleared preset.
+  return normalizeLegacyMobileProfile(profile);
 }
 
 function readStoredFirefoxConfig(raw: unknown): unknown {

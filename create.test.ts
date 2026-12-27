@@ -1,15 +1,17 @@
 import { test, expect } from "bun:test";
 import { buildNewProfile, defaultProfileEngine, defaultScreen, duplicateProfile, duplicateProfileName, freshIdentity, generateId, hostScreenFloor } from "./create.ts";
 import { graphicsIdentity } from "./firefox-config.ts";
-import { deterministicSeed, deriveFingerprintFlags, generateProfileHardware, hostPlatformOs, platformFromUA } from "./fingerprint.ts";
+import { deriveFingerprintFlags, generateProfileHardware, hostPlatformOs, platformFromUA } from "./fingerprint.ts";
 import { ProfileStore } from "./store.ts";
 
-test("buildNewProfile makes a unique id with a seed-derived fingerprint and no forced UA", () => {
+test("buildNewProfile makes a unique id with a crypto-random seed and no forced UA", () => {
   const p = buildNewProfile({ engine: "chromium", name: "sophia", group: "va1" }, () => false);
   expect(p.id).toMatch(/^[a-z0-9]{8}$/);
   expect(p.name).toBe("sophia");
   expect(p.group).toBe("va1");
-  expect(p.fingerprintSeed).toBe(deterministicSeed(p.id)); // unique fingerprint from the id
+  // Round 7: the seed is crypto-random, NOT derived from the visible id.
+  expect(Number.isInteger(p.fingerprintSeed)).toBe(true);
+  expect(p.fingerprintSeed).toBeGreaterThan(0);
   expect(p.engine).toBe("chromium");
   expect(p.firefox).toBeUndefined();
   expect(p.ua).toBe(""); // UA comes from the seed at launch, never forced

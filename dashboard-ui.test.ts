@@ -1072,23 +1072,21 @@ test("AXD dashboard hero and stat cards use real roster data only (Phase 2)", ()
   expect(app).not.toContain("Revenue");
 });
 
-test("AXD sidebar, device tabs and Browser/Device/Status columns (Phase 2)", () => {
+test("AXD sidebar and Browser/Device/Status columns; no device filter tabs (round 7)", () => {
   expect(app).toContain('data-tip={t("Dashboard")}');
   expect(app).toContain("onClick={openDashboard}");
-  expect(app).toContain('className="axd-device-tabs"');
-  expect(app).toContain('onClick={() => setDeviceFilter("desktop")}');
-  expect(app).toContain('onClick={() => setDeviceFilter("mobile")}');
-  expect(app).toContain("if (!matchesDeviceFilter(p, deviceFilter)) return false;");
+  // Mobile profiles removed: no All/Desktop/Mobile filter tabs.
+  expect(app).not.toContain('className="axd-device-tabs"');
+  expect(app).not.toContain("setDeviceFilter");
+  expect(app).not.toContain("matchesDeviceFilter");
   expect(app).toContain('{ key: "browser", label: "Browser", sort: true, width: 150 }');
   expect(app).toContain('{ key: "device", label: "Device", sort: true, width: 104 }');
   expect(app).toContain('{ key: "status", label: "Status", sort: true, width: 104 }');
   expect(app).toContain("{deviceOsLabel(p)}");
   expect(app).toContain('className="status-pill running"');
   // No dead nav items for later-phase features. Bulk Create arrived in
-  // Phase 3 with a real screen behind it. Device models/presets are
-  // internal only (user request): no Device Presets screen or nav item.
-  // No separate Mobile Profiles sidebar entry either (user request
-  // 2026-12-27): All Profiles already filters Desktop/Mobile.
+  // Phase 3 with a real screen behind it. Mobile profiles were removed
+  // entirely in round 7 (user request 2026-12-27).
   expect(app).not.toContain('t("Mobile Profiles")');
   expect(app).not.toContain('setView("mobile")');
   expect(app).toContain('t("Bulk Create")');
@@ -1116,35 +1114,26 @@ test("AXD Phase 3: wizard steps, review and duplicate action are wired", () => {
   expect(styles).toContain(".axd-bulk-card {");
 });
 
-test("No Mobile Profiles page; device icon cards, All Profiles mobile filter keeps bulk parity", () => {
+test("Mobile profiles removed: no picker, no filter, no Help card; bulk parity kept", () => {
   const presetsUi = readFileSync(join(import.meta.dir, "web", "device-presets-ui.tsx"), "utf8");
   expect(app).not.toContain('mobile: "Mobile Profiles"');
   expect(app).not.toContain("MobileProfilesPage");
   expect(app).not.toContain("DevicePresetsPage");
-  expect(app).toContain("<DevicePresetPicker");
-  // Device choice is icon cards with radio semantics, not a dropdown.
-  expect(presetsUi).toContain('role="radiogroup"');
-  expect(presetsUi).toContain('role="radio"');
-  expect(presetsUi).toContain("aria-checked={choice === id}");
-  expect(presetsUi).toContain("DEVICE_ICONS");
-  expect(presetsUi).not.toContain("<select");
-  // The technical emulation banner is not shown to users (user request);
-  // factual limits live in Help instead. No claim of a real phone OS either.
-  expect(presetsUi).not.toContain("Mobile emulation for device testing");
-  expect(presetsUi).not.toContain("EMULATION_NOTICE");
-  // All Profiles Mobile filter keeps selection checkboxes + bulk actions.
-  expect(app).toContain('onClick={() => setDeviceFilter("mobile")}');
+  expect(app).not.toContain("<DevicePresetPicker");
+  expect(app).not.toContain("device-presets-ui");
+  expect(presetsUi).not.toContain("DevicePresetPicker");
+  // No mobile copy in the UI: no emulation card, no mobile filter.
+  expect(app).not.toContain('t("Mobile profiles are emulation")');
+  expect(app).not.toContain('t("View mobile profiles")');
+  expect(app).not.toContain("{desktop} desktop");
+  // Selection checkboxes + bulk actions remain on the single profile list.
   expect(app).toContain("bulkRun(");
   expect(app).toContain("deleteSelected(");
-  // Help links to the filtered roster, not a removed page.
-  expect(app).toContain('setDeviceFilter("mobile"); setDashboardHome(false); setView("profiles")');
   // Compact wizard: field flex basis scoped to rows (the unscoped rule
-  // made a ~180px empty gap in step 2), device cards styled.
+  // made a ~180px empty gap in step 2).
   expect(styles).toContain(".axd-wizard-modal .fld-row > .fld { flex: 1 1 180px; }");
   expect(styles).not.toContain(".axd-wizard-modal .fld { flex: 1 1 180px; }");
-  expect(styles).toContain(".device-options {");
-  expect(styles).toContain(".device-option.selected {");
-  // No fake subscription/revenue stats were introduced with these screens.
-  expect(presetsUi).not.toContain("Revenue");
-  expect(presetsUi).not.toContain("Upgrade to Pro");
+  // Open button shows a spinner immediately (round 7 instant feedback).
+  expect(app).toContain('className="btn-spinner"');
+  expect(styles).toContain(".btn-spinner {");
 });

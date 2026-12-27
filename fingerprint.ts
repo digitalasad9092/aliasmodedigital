@@ -14,9 +14,9 @@
  */
 
 import { availableParallelism } from "node:os";
+import { createHash } from "node:crypto";
 import type { Profile, ProfileEngine, ProfileHardware, ProfileIdentity } from "./types.ts";
 import { proxyUrl } from "./proxy.ts";
-import { hasMobilePreset } from "./device-presets.ts";
 
 /** FNV-1a 32-bit hash → positive integer. Stable across runs and platforms. */
 export function deterministicSeed(profileId: string): number {
@@ -28,6 +28,128 @@ export function deterministicSeed(profileId: string): number {
   }
   // Keep it well clear of 0 so a seed is always "set".
   return h === 0 ? 1 : h;
+}
+
+/**
+ * A fresh fingerprint seed from the OS CSPRNG (round 7). New profiles used
+ * to derive the seed from the profile id (FNV-1a), so anyone who saw the id
+ * could recompute the seed and two ids could hash to the same seed with no
+ * check anywhere. The seed is now independent crypto-random; the store
+ * enforces uniqueness across all profiles including Trash (unique index +
+ * insert retry), so no two generated profiles share a seed — and because
+ * the Chromium engine derives its fingerprint from the seed, no two share
+ * the engine-derived fingerprint either. 32 bits is the stored type's
+ * ceiling; with uniqueness enforced locally that is sufficient.
+ */
+export function randomFingerprintSeed(): number {
+  let seed = 0;
+  while (seed === 0) seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  return seed;
+}
+
+/**
+ * Hash of the profile's effective fingerprint tuple: every stored field
+ * that shapes what sites measure (engine/runtime, seed, platform, UA,
+ * screen, timezone, locale, hardware, GPU/media identity, display scale,
+ * and the full Firefox config). Name/group/proxy/cookies/extensions/tags
+ * are excluded — they are not fingerprint signals. Stored in the DB with
+ * a unique index so a full-tuple clone cannot be saved under a second id.
+ */
+export function fingerprintTupleHash(profile: Profile): string {
+  const canonical = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+          .filter(([, v]) => v !== undefined)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => [k, canonical(v)]),
+      );
+    }
+    return value;
+  };
+  const tuple = canonical({
+    engine: profile.engine ?? "chromium",
+    chromiumRuntime: profile.chromiumRuntime ?? "",
+    fingerprintSeed: profile.fingerprintSeed,
+    platformOs: profile.platformOs ?? "",
+    ua: profile.ua ?? "",
+    screenWidth: profile.screenWidth,
+    screenHeight: profile.screenHeight,
+    timezone: profile.timezone ?? "",
+    locale: profile.locale ?? "",
+    hardware: profile.hardware ?? null,
+    identity: profile.identity ?? null,
+    displayScale: profile.displayScale ?? null,
+    firefoxConfig: profile.firefox?.config ?? null,
+  });
+  return createHash("sha256").update(JSON.stringify(tuple)).digest("hex");
+}
+
+/**
+ * Consistency self-check for a generated profile (round 7): the stored
+ * signals must tell one story. Returns issue strings (empty = consistent).
+ * This only reports — generation asserts on it in tests, and the store's
+ * uniqueness enforcement is what guarantees no reuse. It makes no claim
+ * about how any site will treat the profile.
+ */
+export function validateProfileConsistency(profile: Profile): string[] {
+  const issues: string[] = [];
+  if (!Number.isInteger(profile.fingerprintSeed) || profile.fingerprintSeed < 1 || profile.fingerprintSeed > 0xffff_ffff) {
+    issues.push(`fingerprint seed out of range: ${profile.fingerprintSeed}`);
+  }
+  const platformOs = profile.platformOs ?? "";
+  if (platformOs && !["windows", "macos", "linux"].includes(platformOs)) {
+    issues.push(`platformOs is not a desktop platform: ${platformOs}`);
+  }
+  if (isMobileUserAgent(profile.ua)) issues.push("user-agent claims a mobile device");
+  const uaPlatform = platformFromUA(profile.ua);
+  if (platformOs && uaPlatform && uaPlatform !== platformOs) {
+    issues.push(`platformOs ${platformOs} disagrees with user-agent platform ${uaPlatform}`);
+  }
+  // A stored Chromium UA must claim the major of the engine that will run
+  // it (AXD Chromium 159, CloakBrowser 146); blank means the engine
+  // generates a coherent UA from the seed, which is the generated default.
+  const chromeMajor = chromeMajorFromUA(profile.ua);
+  if (chromeMajor && (profile.engine ?? "chromium") === "chromium") {
+    const engineMajor = profile.chromiumRuntime ? "159" : "146";
+    if (chromeMajor !== engineMajor) {
+      issues.push(`user-agent Chrome ${chromeMajor} disagrees with engine major ${engineMajor}`);
+    }
+  }
+  if (!(profile.screenWidth >= 320 && profile.screenHeight >= 320)) {
+    issues.push(`implausible screen ${profile.screenWidth}x${profile.screenHeight}`);
+  }
+  if (profile.hardware && (profile.hardware.cores < 1 || profile.hardware.cores > 64)) {
+    issues.push(`implausible processor cores ${profile.hardware.cores}`);
+  }
+  if (profile.timezone) {
+    try { new Intl.DateTimeFormat("en", { timeZone: profile.timezone }); }
+    catch { issues.push(`invalid timezone ${profile.timezone}`); }
+  }
+  if (profile.locale && !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(profile.locale)) {
+    issues.push(`invalid locale ${profile.locale}`);
+  }
+  const gpuAnchor = profile.identity?.gpu?.anchor;
+  if (gpuAnchor && gpuAnchor !== "host" && platformOs && !gpuAnchor.startsWith(`${platformOs}-`)) {
+    issues.push(`GPU anchor ${gpuAnchor} is not a ${platformOs} family`);
+  }
+  if (profile.firefox) {
+    const config = profile.firefox.config;
+    const configUa = config["navigator.userAgent"];
+    if (typeof configUa === "string" && configUa !== profile.ua) {
+      issues.push("Firefox config user-agent disagrees with profile user-agent");
+    }
+    const configWidth = config["screen.width"];
+    const configHeight = config["screen.height"];
+    if (typeof configWidth === "number" && configWidth !== profile.screenWidth) {
+      issues.push("Firefox config screen width disagrees with profile screen");
+    }
+    if (typeof configHeight === "number" && configHeight !== profile.screenHeight) {
+      issues.push("Firefox config screen height disagrees with profile screen");
+    }
+  }
+  return issues;
 }
 
 /** One well-mixed fraction in [0, 1) from a profile seed (Mulberry32). */
@@ -343,30 +465,21 @@ export function convertMobilePersonaToDesktop(profile: Profile): MobilePersonaCo
  */
 export function deriveFingerprintFlags(profile: Profile, hostCores = availableParallelism(), softwareHost = false): string[] {
   const flags = [`--fingerprint=${profile.fingerprintSeed}`];
-  // Mobile/tablet emulation profiles store a phone-sized screen. The
-  // desktop engine must not receive it as its fingerprint screen (its
-  // persona stays desktop; the CDP device-metrics override supplies the
-  // emulated screen/viewport at launch), so the flags are omitted and the
-  // engine derives a desktop screen from the seed.
-  if (!hasMobilePreset(profile)) {
-    flags.push(
+  flags.push(
       `--fingerprint-screen-width=${profile.screenWidth}`,
       `--fingerprint-screen-height=${profile.screenHeight}`,
-    );
-  }
+  );
   // An explicit stored platform beats inferring one from the UA. This matters
   // because create.ts stores a BLANK ua on purpose (CloakBrowser derives a
   // coherent one from the seed), which previously meant no platform flag at
   // all — and a browser with no platform flag silently inherits the HOST os.
   // Move that profile to a differently-OS'd box and navigator.platform, the
   // UA-CH brand list and the font set all shift with nothing to explain it.
-  // The engine only understands desktop personas. A mobile/tablet emulation
-  // preset (device-presets.ts) keeps its desktop platformOs underneath; an
-  // Android/iOS value must never reach this flag, and a mobile UA must not
-  // be misread as a desktop persona (an iPhone UA contains "Mac OS X").
+  // The engine only understands desktop personas; a mobile UA must not be
+  // misread as one (an iPhone UA contains "Mac OS X").
   const desktopPlatform = ["windows", "macos", "linux"].includes(profile.platformOs ?? "")
     ? profile.platformOs
-    : hasMobilePreset(profile) || isMobileUserAgent(profile.ua)
+    : isMobileUserAgent(profile.ua)
       ? null
       : platformFromUA(profile.ua);
   if (desktopPlatform) flags.push(`--fingerprint-platform=${desktopPlatform}`);

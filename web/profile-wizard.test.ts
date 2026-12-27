@@ -15,13 +15,13 @@ import {
 const createForm = (over: Partial<CreateWizardForm> = {}): CreateWizardForm => ({
   name: "", engine: "chromium", chromiumRuntime: "", group: "", platform: "",
   proxyType: "http", host: "", port: "", user: "", pass: "",
-  screen: "", platformOs: "", devicePreset: "", customNo: "", timezone: "", locale: "", cores: "", blockMedia: "",
+  screen: "", platformOs: "", customNo: "", timezone: "", locale: "", cores: "", blockMedia: "",
   ...over,
 });
 
 const bulkInput = (over: Partial<BulkCreateInput> = {}): BulkCreateInput => ({
   pattern: "AXD Profile {n:03}", startNumber: 1, count: 3,
-  engine: "chromium", platformOs: "windows", devicePreset: "", group: "Social",
+  engine: "chromium", platformOs: "windows", group: "Social",
   proxyMode: "none", proxyType: "http", proxyHost: "", proxyPort: "", proxyUser: "", proxyPass: "",
   ...over,
 });
@@ -108,16 +108,10 @@ test("bulk preview lists every profile with its real configuration", () => {
   expect(pooled.map((row) => row.proxy)).toEqual(["Saved proxy 1 of 2", "Saved proxy 2 of 2"]);
 });
 
-test("device presets: validation and emulation-labelled review/bulk labels", () => {
-  expect(validateCreateStep(1, createForm({ devicePreset: "iphone-15-pro", screen: "393x852" }))).toEqual([]);
-  expect(validateCreateStep(1, createForm({ devicePreset: "unknown-device" }))).toHaveLength(1);
-  expect(validateEditStep(1, { name: "P", devicePreset: "ipad-air", resolution: "820*1180" })).toEqual([]);
-  expect(validateEditStep(1, { name: "P", devicePreset: "nope" })).toHaveLength(1);
-  const review = createReviewSummary(createForm({ devicePreset: "android-pixel-8", screen: "412x915" }));
-  expect(review.find((row) => row.label === "Device")!.value).toContain("mobile emulation");
-  const desktop = createReviewSummary(createForm({ devicePreset: "windows-desktop" }));
-  expect(desktop.find((row) => row.label === "Device")!.value).not.toContain("emulation");
-  expect(validateBulkCreate(bulkInput({ devicePreset: "iphone-se" }), 0)).toEqual([]);
-  expect(validateBulkCreate(bulkInput({ devicePreset: "nope" }), 0)).toHaveLength(1);
-  expect(bulkPreview(bulkInput({ count: 1, devicePreset: "iphone-se" }))[0]!.device).toContain("mobile emulation");
+test("device choice is desktop-only (mobile profiles removed in round 7)", () => {
+  expect(validateCreateStep(1, createForm({ platformOs: "windows", screen: "1920x1080" }))).toEqual([]);
+  expect(validateCreateStep(1, createForm({ platformOs: "android" }))).toHaveLength(1);
+  const review = createReviewSummary(createForm({ platformOs: "macos" }));
+  expect(review.find((row) => row.label === "Device")!.value).toBe("macOS");
+  expect(bulkPreview(bulkInput({ count: 1, platformOs: "linux" }))[0]!.device).toBe("Linux");
 });

@@ -1,6 +1,6 @@
 import type { PortableProfile, PortableProfileV1, PortableProfileV2, PortableProfileV3, PortableProfileV4, PortableProfileV5, PortableSessionV1 } from "./contracts/cloud-v1.ts";
 import type { ChromiumRuntime, FirefoxProfileConfig, Profile, ProfileHardware } from "./types.ts";
-import { normalizeChromiumRuntime, normalizeProfileEngine } from "./firefox-config.ts";
+import { normalizeChromiumRuntime, normalizeLegacyMobileProfile, normalizeProfileEngine } from "./firefox-config.ts";
 import { normalizeProfileHardware, normalizeProfileIdentity } from "./fingerprint.ts";
 import { assertValidProfile, isDisplayScale } from "./profile-validation.ts";
 import { normalizeBundle } from "./session.ts";
@@ -74,7 +74,6 @@ export function encodePortableProfile(profile: Profile, sessionBundle?: string, 
     screenHeight: profile.screenHeight,
     fingerprintSeed: profile.fingerprintSeed,
     ...(profile.platformOs ? { platformOs: profile.platformOs } : {}),
-    ...(profile.devicePreset ? { devicePreset: profile.devicePreset } : {}),
   };
 
   const hardware = normalizeProfileHardware(profile.hardware);
@@ -200,10 +199,12 @@ export function decodePortableProfile(payload: PortableProfile): {
     cookies: session.cookies.map((cookie) => ({ ...cookie })),
     seeded: false,
   };
-  assertValidProfile(profile);
+  // Legacy payloads may carry a mobile devicePreset; they decode as desktop.
+  const normalized = normalizeLegacyMobileProfile(profile);
+  assertValidProfile(normalized);
   const newIdentity = (payload.session as { newIdentity?: unknown }).newIdentity;
   return {
-    profile,
+    profile: normalized,
     sessionBundle: JSON.stringify(session),
     ...(typeof newIdentity === "string" && NEW_IDENTITY_TOKEN.test(newIdentity) ? { newIdentity } : {}),
   };

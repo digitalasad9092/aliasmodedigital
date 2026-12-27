@@ -49,6 +49,8 @@ function harness(options: {
       temporary = false;
     },
     getProfile: (id: string) => id === "profile1" && profileExists ? { id } : null,
+    hasProfileId: (id: string) => id === "profile1" && profileExists,
+    ensureUniqueFingerprint: () => false,
     deleteProfile: (id: string) => {
       events.push(`delete:${id}`);
       profileExists = false;

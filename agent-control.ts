@@ -587,7 +587,7 @@ export class AgentControlSession {
       id = (await this.deps.remote.createProfile(input as NewProfileInput)).id;
     } else {
       await waitForHostGpu();
-      const profile = buildNewProfile(input as NewProfileInput, (candidate) => !!this.deps.store.getProfile(candidate));
+      const profile = buildNewProfile(input as NewProfileInput, (candidate) => this.deps.store.hasProfileId(candidate));
       if (profile.proxy) {
         await attachTimezones([profile], undefined, true).catch(() => {});
         syncFirefoxTimezone(profile);
@@ -595,6 +595,7 @@ export class AgentControlSession {
       if (this.deps.cloudBrowser) {
         id = (await this.deps.cloudBrowser.create(profile)).id;
       } else {
+        this.deps.store.ensureUniqueFingerprint(profile);
         this.deps.store.upsertProfile(profile);
         id = profile.id;
       }

@@ -273,7 +273,7 @@ export async function handleUserApi(
         return ok({ id });
       }
       await waitForHostGpu();
-      const profile = buildNewProfile(input, (id) => !!store.getProfile(id));
+      const profile = buildNewProfile(input, (id) => store.hasProfileId(id));
       // Match the browser clock to the proxy's geo, exactly as /ui/api create and
       // AdsPower's automatic_timezone do. Best-effort: never fail create on geoip.
       if (profile.proxy) {
@@ -281,6 +281,7 @@ export async function handleUserApi(
         syncFirefoxTimezone(profile);
       }
       if (roster?.createProfile) return ok(await roster.createProfile(profile));
+      store.ensureUniqueFingerprint(profile);
       store.upsertProfile(profile);
       return ok({ id: profile.id });
     } catch (e) {

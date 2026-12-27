@@ -3,12 +3,9 @@
  * bulk profile creation. Kept free of React/DOM so the step validation,
  * review summaries and bulk naming/preview rules are unit-testable.
  *
- * The wizard steps are Basics → Browser/Device → Proxy → Review. Phase 4
- * device presets live in the Browser/Device step: a mobile/tablet preset
- * is browser EMULATION for device testing, not a real mobile OS.
+ * The wizard steps are Basics → Browser/Device → Proxy → Review.
+ * (Mobile profiles were removed in round 7; every profile is desktop.)
  */
-
-import { deviceCategoryLabel, devicePresetById, isMobilePreset } from "../device-presets.ts";
 
 export const WIZARD_STEPS = ["Basics", "Browser / Device", "Proxy", "Review"] as const;
 export type WizardStep = 0 | 1 | 2 | 3;
@@ -27,8 +24,6 @@ export interface CreateWizardForm {
   pass: string;
   screen: string;
   platformOs: string;
-  /** AXD device preset id ("" = no preset, manual desktop settings). */
-  devicePreset: string;
   customNo: string;
   timezone: string;
   locale: string;
@@ -41,17 +36,9 @@ export type EditWizardForm = Record<string, string>;
 
 const DESKTOP_PLATFORMS = ["", "windows", "macos", "linux"];
 
-function devicePresetError(devicePreset: string | undefined): string | null {
-  const value = (devicePreset ?? "").trim();
-  if (!value) return null;
-  return devicePresetById(value) ? null : "Choose Desktop, Android, iOS or Tablet.";
-}
-
-/** Review/preview device label: preset name, with emulation called out. */
-export function wizardDeviceLabel(devicePreset: string | undefined, platformOs: string): string {
-  const preset = devicePresetById((devicePreset ?? "").trim() || undefined);
-  if (!preset) return deviceLabel(platformOs);
-  return isMobilePreset(preset) ? `${deviceCategoryLabel(preset)} (mobile emulation)` : deviceCategoryLabel(preset);
+/** Review/preview device label from the desktop platform choice. */
+export function wizardDeviceLabel(platformOs: string): string {
+  return deviceLabel(platformOs);
 }
 
 function screenError(screen: string): string | null {
@@ -118,7 +105,6 @@ export function validateCreateStep(step: WizardStep, form: CreateWizardForm): st
     case 1:
       return collect(
         DESKTOP_PLATFORMS.includes(form.platformOs) ? null : "Device must be Windows, macOS or Linux.",
-        devicePresetError(form.devicePreset),
         screenError(form.screen),
         timezoneError(form.timezone),
         localeError(form.locale),
@@ -150,7 +136,6 @@ export function validateEditStep(step: WizardStep, form: EditWizardForm): string
     case 1:
       return collect(
         DESKTOP_PLATFORMS.includes(form.platformOs ?? "") ? null : "Device must be Windows, macOS or Linux.",
-        devicePresetError(form.devicePreset ?? ""),
         screenError(form.resolution ?? ""),
         timezoneError(form.timezone ?? ""),
         localeError(form.locale ?? ""),
@@ -202,7 +187,7 @@ export function createReviewSummary(form: CreateWizardForm): ReviewRow[] {
     { label: "Group", value: form.group.trim() || "Ungrouped" },
     { label: "Platform", value: form.platform.trim() || "None" },
     { label: "Browser", value: form.engine === "firefox" ? "Firefox" : "Chrome" },
-    { label: "Device", value: wizardDeviceLabel(form.devicePreset, form.platformOs) },
+    { label: "Device", value: wizardDeviceLabel(form.platformOs) },
     { label: "Screen", value: form.screen.trim() || "Automatic" },
   ];
   if (form.timezone.trim()) rows.push({ label: "Timezone", value: form.timezone.trim() });
@@ -226,7 +211,7 @@ export function editReviewSummary(form: EditWizardForm, engine: "chromium" | "fi
     { label: "Group", value: (form.group ?? "").trim() || "Ungrouped" },
     { label: "Platform", value: (form.platform ?? "").trim() || "None" },
     { label: "Browser", value: engine === "firefox" ? "Firefox" : engine === "chromium" ? "Chrome" : "—" },
-    { label: "Device", value: wizardDeviceLabel(form.devicePreset ?? "", form.platformOs ?? "") },
+    { label: "Device", value: wizardDeviceLabel(form.platformOs ?? "") },
     { label: "Screen", value: (form.resolution ?? "").trim() || "Automatic" },
   ];
   if ((form.tags ?? "").trim()) rows.push({ label: "Tags", value: form.tags!.trim() });
@@ -260,8 +245,6 @@ export interface BulkCreateInput {
   count: number;
   engine: "chromium" | "firefox";
   platformOs: string;
-  /** AXD device preset id ("" = no preset). */
-  devicePreset: string;
   group: string;
   proxyMode: BulkProxyMode;
   /** Single-proxy fields, used when proxyMode is "single". */
@@ -304,8 +287,6 @@ export function validateBulkCreate(input: BulkCreateInput, savedProxyCount: numb
   if (!DESKTOP_PLATFORMS.includes(input.platformOs)) {
     errors.push("Device must be Windows, macOS or Linux.");
   }
-  const presetError = devicePresetError(input.devicePreset);
-  if (presetError) errors.push(presetError);
   if (input.proxyMode === "single") {
     if (!input.proxyHost.trim()) errors.push("Enter the proxy host, or choose a different proxy option.");
     else if (!/^\d+$/.test(input.proxyPort.trim()) || Number(input.proxyPort) < 1 || Number(input.proxyPort) > 65535) {
@@ -335,7 +316,7 @@ export function bulkPreview(input: BulkCreateInput): BulkPreviewRow[] {
   return names.map((name, index) => ({
     name,
     browser: input.engine === "firefox" ? "Firefox" : "Chrome",
-    device: wizardDeviceLabel(input.devicePreset, input.platformOs),
+    device: wizardDeviceLabel(input.platformOs),
     group: input.group.trim() || "Ungrouped",
     proxy: input.proxyMode === "none"
       ? "Direct connection"

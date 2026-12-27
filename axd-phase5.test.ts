@@ -7,12 +7,11 @@ const app = read("web", "app.tsx");
 const styles = read("web", "styles.css");
 const agent = read("web", "agent.tsx");
 
-test("Phase 5: Help is a real page with getting started, emulation limits and real shortcuts", () => {
+test("Phase 5: Help is a real page with getting started and real shortcuts (mobile card removed round 7)", () => {
   expect(app).toContain('help: "Help & Support"');
   expect(app).toContain('onClick={() => setView("help")}');
   expect(app).toContain('t("Getting started")');
-  expect(app).toContain('t("Mobile profiles are emulation")');
-  expect(app).toContain("not a real Android or iOS device or operating system");
+  expect(app).not.toContain('t("Mobile profiles are emulation")');
   expect(app).toContain('t("Focus profile search")');
   // No fake AXD ticket system before the cloud phases.
   expect(app).toContain("there is no AXD ticket system yet");

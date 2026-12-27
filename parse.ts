@@ -21,7 +21,7 @@
  * and dropping AdsPower's own extension cookies.
  */
 
-import { normalizeChromiumRuntime, normalizeProfileEngine } from "./firefox-config.ts";
+import { normalizeChromiumRuntime, normalizeLegacyMobileProfile, normalizeProfileEngine } from "./firefox-config.ts";
 import type { ChromiumRuntime, CookieRecord, Profile, ProfileHardware, ProfileIdentity, ProxySpec } from "./types.ts";
 import { deterministicSeed, normalizeProfileHardware, normalizeProfileIdentity, parseResolution, platformFromUA } from "./fingerprint.ts";
 import { normalizeProxyType, parseProxySpec, proxyLegacyString } from "./proxy.ts";
@@ -29,8 +29,7 @@ import { isSafeProfileId, PROFILE_ID_ERROR } from "./profile-id.ts";
 import { attestationFields, expectationFromRecord, FP_BLOCK_KEYS } from "./fingerprint-attestation.ts";
 import { parseCapturedSessionBundle } from "./session.ts";
 import { normalizeProfileLocale } from "./profile-locale.ts";
-import { applyDevicePreset, normalizeDevicePresetId } from "./device-presets.ts";
-import { hostPlatformOs } from "./fingerprint.ts";
+import { normalizeDevicePresetId } from "./device-presets.ts";
 
 /** Full export transport; session state never belongs in the roster profile. */
 export interface ProfileExport extends Profile {
@@ -534,11 +533,12 @@ export function recordToProfile(
     cookies,
     seeded: false,
   };
-  // An AXD device preset in the export wins over the flat resolution/UA
-  // columns, so a re-imported mobile-emulation profile stays mobile.
-  if (devicePreset) applyDevicePreset(profile, devicePreset, hostPlatformOs());
+  // Round 7: mobile profiles were removed. A legacy device_preset in the
+  // export is normalized to a desktop profile; unknown ids already failed
+  // validation above, known ones never recreate a mobile profile.
+  if (devicePreset) profile.devicePreset = devicePreset;
   return {
-    profile,
+    profile: normalizeLegacyMobileProfile(profile),
     ...(sessionBundle ? { sessionBundle } : {}),
     cookiesStripped: stripped,
     presentFields: Object.keys(rec),
@@ -806,7 +806,7 @@ function profileFields(p: ProfileExport): Record<string, string> {
     timezone: p.timezone,
     locale: p.locale ?? "",
     platform_os: platform || "",
-    device_preset: p.devicePreset ?? "",
+    device_preset: "", // removed in round 7; column kept for export compatibility
     extensions: (p.extensions ?? []).join(","),
     tags: (p.tags ?? []).join(","),
     engine: p.engine ?? "chromium",

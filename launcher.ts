@@ -50,11 +50,9 @@ import type { SearchProviderBootstrapOptions, SearchProviderSetupResult } from "
 import { assertSafeProfileId } from "./profile-id.ts";
 import { dpapiKeysReadable, localStateDpapiKey } from "./dpapi.ts";
 import { captureFingerprint, recordCapture } from "./fingerprint-capture.ts";
-import { AXD_STARTUP_SPLASH_URL, openChromiumPages } from "./cdp.ts";
+import { openChromiumPages } from "./cdp.ts";
 import type { FingerprintSample } from "./diagnose.ts";
 import { claimedScreenArea, watchWindowFit } from "./window-fit.ts";
-import { watchMobileEmulation } from "./mobile-emulation.ts";
-import { acceptLanguageForLocale, devicePresetById, hasMobilePreset, isMobilePreset } from "./device-presets.ts";
 import { applySessionToEndpoint, bundleTabUrls, canonicalUserPageUrl, parseCapturedSessionBundle, readSessionInSubprocess, sessionCaptureSeed, SessionRestoreError, telegramHomeClient } from "./session.ts";
 import { resolvePlaywrightRuntime, runPlaywrightWorker } from "./playwright-runtime.ts";
 import { callFirefoxOwner, closeFirefoxOwner, firefoxEndpoint, FirefoxOwnerError, forgetFirefoxOwner, reserveFirefoxOwner, startFirefoxOwner, firefoxOwnerExitLine, type FirefoxOwner } from "./firefox-runtime.ts";
@@ -593,8 +591,6 @@ export interface LauncherOptions {
   hostAvail?: { width: number; height: number };
   /** Keep a Chromium 155 window no larger than the profile's screen. Injectable for tests. */
   watchWindowFit?: typeof watchWindowFit;
-  /** Apply AXD mobile/tablet emulation presets over CDP. Injectable for tests. */
-  watchMobileEmulation?: typeof watchMobileEmulation;
   /** Cross-platform kill-by-pid for the no-handle (post-restart) path. Injectable for tests. */
   killPid?: (pid: number) => Promise<void>;
   /** Linux-only dedicated process-group signal. Injectable for tests. */
@@ -961,8 +957,6 @@ export class Launcher {
   private hostAvail: { width: number; height: number } | null;
   private watchWindowFitFn?: typeof watchWindowFit;
   private windowFits = new Map<string, { stop(): void }>();
-  private watchMobileEmulationFn?: typeof watchMobileEmulation;
-  private mobileEmulations = new Map<string, { stop(): void }>();
   private killPidFn: (pid: number) => Promise<void>;
   private killProcessGroupFn: (processGroupId: number) => Promise<void>;
   private readProcessSnapshotFn?: () => Promise<HostProcessSnapshot | null>;
@@ -1090,7 +1084,6 @@ export class Launcher {
     this.hostScale = opts.hostScale ?? hostDisplayScale();
     this.hostAvail = opts.hostAvail ?? hostDisplayAvail();
     this.watchWindowFitFn = opts.watchWindowFit ?? (this.unsafeDisableIdentityGates ? undefined : watchWindowFit);
-    this.watchMobileEmulationFn = opts.watchMobileEmulation ?? (this.unsafeDisableIdentityGates ? undefined : watchMobileEmulation);
     this.killPidFn = opts.killPid ?? killByPid;
     this.killProcessGroupFn = opts.killProcessGroup ?? killProcessGroup;
     this.readProcessSnapshotFn = opts.readProcessSnapshot
@@ -1467,13 +1460,12 @@ export class Launcher {
     }
     // The engine gives its child processes a macOS identity on a command line longer than Windows
     // allows (32,767 characters), and the browser stops at once ("GPU process isn't usable").
-    if (profile.chromiumRuntime && this.hostPlatform === "win32" && !hasMobilePreset(profile) && (profile.platformOs || platformFromUA(profile.ua)) === "macos") {
+    if (profile.chromiumRuntime && this.hostPlatform === "win32" && (profile.platformOs || platformFromUA(profile.ua)) === "macos") {
       throw new BrowserLaunchError("preflight", "chromium155_macos_on_windows");
     }
-    // A legacy imported mobile persona (no AXD device preset) still cannot
-    // launch as a phone. An AXD mobile/tablet emulation preset can: the
-    // desktop engine runs underneath and CDP emulation is layered on top.
-    if (isMobileUserAgent(profile.ua) && !hasMobilePreset(profile)) {
+    // A mobile persona cannot launch as a phone on the desktop engine.
+    // (Legacy AXD mobile-preset profiles are normalized to desktop on read.)
+    if (isMobileUserAgent(profile.ua)) {
       throw new BrowserLaunchError("preflight", "persona_mobile");
     }
     // Cross-OS desktop spoofing is supported: CloakBrowser applies the persona's
@@ -1481,7 +1473,7 @@ export class Launcher {
     // same way AdsPower/Multilogin run a Windows persona on a Mac), so the host
     // OS/arch is no longer pinned to the persona. We still require a recognized
     // DESKTOP persona — a desktop browser cannot coherently emulate a mobile one.
-    if (profile.ua.trim() && !platformFromUA(profile.ua) && !hasMobilePreset(profile)) {
+    if (profile.ua.trim() && !platformFromUA(profile.ua)) {
       throw new BrowserLaunchError("preflight", "persona_unsupported");
     }
   }
@@ -1524,7 +1516,6 @@ export class Launcher {
     keepAlive = false,
     geolocation?: ProfileGeolocation,
     softwareHost = false,
-    startupSplash = false,
   ): string[] {
     const { chromeArgs } = splitLaunchUrls(launchArgs);
     const forwardedArgs = validateForwardedLaunchArgs(chromeArgs);
@@ -1537,16 +1528,7 @@ export class Launcher {
     // that drew a small seed resolution (e.g. 1366 -> 683px) from opening as an unusable sliver.
     // Chromium 155 on a scaled Windows display measures both in CSS pixels; see pageScreen.
     const screen = this.pageScreen(profile);
-    const devicePreset = devicePresetById(profile.devicePreset);
-    // A mobile/tablet emulation profile opens a device-shaped window; the
-    // CDP device-metrics override sets the exact layout viewport and DPR.
-    // The window must not be wider than the viewport (+ ~16px frame):
-    // the override does not scale to the window, so extra width shows as
-    // a blank strip beside the page. The emulation watcher then fits the
-    // outer window to viewport + measured frame exactly.
-    const [winW, winH] = isMobilePreset(devicePreset)
-      ? [devicePreset!.viewportWidth + 16, Math.min(devicePreset!.viewportHeight + 80, 1200)]
-      : launchWindowSize(screen.screenWidth, screen.screenHeight, this.windowWidthScale, this.windowHeightScale);
+    const [winW, winH] = launchWindowSize(screen.screenWidth, screen.screenHeight, this.windowWidthScale, this.windowHeightScale);
     const args = [
       `--remote-debugging-port=${port}`,
       `--remote-debugging-address=127.0.0.1`,
@@ -1686,11 +1668,6 @@ export class Launcher {
       args.push("--allow-browser-signin=false");
     }
     args.push(...this.baseArgs, ...forwardedArgs.filter((arg) => !profile.chromiumRuntime || !arg.startsWith(disableFeatures)));
-    // Fresh interactive launch: open on the AXD splash instead of a white
-    // blank tab while capture/session setup run; the first startup
-    // navigation replaces this tab. Never with session restore (restored
-    // tabs paint themselves) or automation launches.
-    if (startupSplash && !headless && !restoreLastSession) args.push(AXD_STARTUP_SPLASH_URL);
     return args;
   }
 
@@ -1733,9 +1710,6 @@ export class Launcher {
    * which was that computer's; every other launch at 1.
    */
   private deviceScale(profile: Profile): number {
-    // Mobile/tablet emulation: the CDP override carries the preset DPR, so
-    // the host display scale must not also shrink the claimed screen.
-    if (hasMobilePreset(profile)) return 1;
     return chromiumDeviceScale(this.hostPlatform, profile.chromiumRuntime, profile.displayScale ?? this.hostScale);
   }
 
@@ -1772,42 +1746,16 @@ export class Launcher {
     this.windowFits.set(profileId, fit);
   }
 
-  /** Start (or restart) the CDP mobile-emulation watcher for a Chromium launch. */
-  private startMobileEmulation(profile: Profile, ws: string): void {
-    const preset = devicePresetById(profile.devicePreset);
-    if (!this.watchMobileEmulationFn || !isMobilePreset(preset)) return;
-    const profileId = profile.id;
-    this.mobileEmulations.get(profileId)?.stop();
-    const watcher = this.watchMobileEmulationFn(ws, preset!, {
-      // Real Chrome sends locale + base language + English fallbacks; a
-      // bare "ur-PK" header is a shape no real browser produces.
-      acceptLanguage: acceptLanguageForLocale(profile.locale),
-      // UA/client hints must claim the engine that is actually running
-      // (AXD Chromium 159, or CloakBrowser 146), not an older Chrome.
-      chromeMajor: profile.chromiumRuntime ? 159 : 146,
-      timezone: profile.timezone,
-      locale: profile.locale,
-      log: (msg) => this.log(`${profileId}: ${msg}`),
-      onClose: () => { if (this.mobileEmulations.get(profileId) === watcher) this.mobileEmulations.delete(profileId); },
-    });
-    this.mobileEmulations.set(profileId, watcher);
-  }
-
   /** A browser adopted from before an app restart gets the same window watch as a fresh launch. */
   private async watchSurvivorWindow(profileId: string): Promise<void> {
     const profile = this.store.getProfile(profileId);
     const launch = this.store.getLaunch(profileId);
     if (!profile || !launch || launch.engine === "firefox") return;
-    // Mobile profiles are excluded from the desktop window fit (as at
-    // launch): the emulation watcher owns their window size, and the two
-    // watchers would fight over the bounds.
-    const needsWindowFit = !!this.watchWindowFitFn && !!profile.chromiumRuntime && !launch.headless && !hasMobilePreset(profile) && !this.windowFits.has(profileId);
-    const needsEmulation = !!this.watchMobileEmulationFn && hasMobilePreset(profile) && !this.mobileEmulations.has(profileId);
-    if (!needsWindowFit && !needsEmulation) return;
+    const needsWindowFit = !!this.watchWindowFitFn && !!profile.chromiumRuntime && !launch.headless && !this.windowFits.has(profileId);
+    if (!needsWindowFit) return;
     const ws = await this.probeLaunchCdp(launch);
     if (!ws) return;
-    if (needsEmulation) this.startMobileEmulation(launchedProfile(profile, launch), ws);
-    if (needsWindowFit && !this.windowFits.has(profileId)) this.startWindowFit(launchedProfile(profile, launch), ws, null);
+    if (!this.windowFits.has(profileId)) this.startWindowFit(launchedProfile(profile, launch), ws, null);
   }
 
   private markIdentityCertified(profileId: string): void {
@@ -2018,6 +1966,16 @@ export class Launcher {
     launchArgs: string[],
     opts: LaunchStartOptions = {},
   ): Promise<LaunchStartResult> {
+    // Round 7 launch timing: monotonic marks, one summary line per launch
+    // (profile id + phase durations only, no PII) so slow opens are
+    // diagnosable from the log instead of guessed at.
+    const launchT0 = performance.now();
+    const marks: Array<[string, number]> = [];
+    const mark = (phase: string) => { marks.push([phase, Math.round(performance.now() - launchT0)]); };
+    const logTiming = () => this.log(
+      `launch-timing ${profileId} total=${Math.round(performance.now() - launchT0)}ms `
+      + marks.map(([phase, at]) => `${phase}=${at}ms`).join(" "),
+    );
     const { chromeArgs, startupUrls } = splitLaunchUrls(launchArgs);
     const headless = opts.headless ?? this.headless;
     // Reject unsafe ids and switches before touching the profile directory or
@@ -2247,10 +2205,17 @@ export class Launcher {
     const earlyBinary = profile.engine === "firefox" ? undefined : this.verifyConfiguredBinary(false, binaryKind(profile));
     earlyBinary?.catch(() => {});
     const proxy = profile.proxy;
-    const lookupExit = () => proxy && this.lookupExitLocationFn ? this.lookupExitLocationFn(proxy).catch(() => null) : Promise.resolve(null);
-    let exit = await lookupExit();
     const needsExitIp = !!proxy && (profile.engine === "firefox" || this.chromiumWebRtcIp(profile));
     const needsExitTimezone = !!proxy && !!this.lookupExitLocationFn && !profile.timezoneManual && (!profile.timezone || profile.timezone === this.hostTimezone);
+    const needsGeolocation = !!proxy && !!profile.chromiumRuntime && chromiumHasExitSwitches(this.hostPlatform);
+    // Round 7: when nothing in this launch can use the exit answer (manual
+    // timezone, no WebRTC IP, no geolocation switches), do not block the
+    // open on the lookup — warm the cache in the background instead.
+    const exitUnused = !!proxy && !needsExitIp && !needsGeolocation && profile.timezoneManual;
+    if (exitUnused && proxy) this.prefetchProxyExit(proxy);
+    const lookupExit = () => proxy && this.lookupExitLocationFn && !exitUnused ? this.lookupExitLocationFn(proxy).catch(() => null) : Promise.resolve(null);
+    let exit = await lookupExit();
+    mark("geoip");
     // Without the exit IP, WebRTC behind the proxy finds no address at all, which a real browser
     // never shows, and a timezone that is still this computer's would show next to the proxy's IP.
     // A slow lookup gets more time through the proxy; a failed one is asked again after a minute.
@@ -2282,6 +2247,7 @@ export class Launcher {
     let verifiedBinary: { path: string; sha256: string };
     try {
       verifiedBinary = await (earlyBinary ?? this.verifyConfiguredBinary(false, binaryKind(profile)));
+      mark("binary");
     } catch (error) {
       if (error instanceof BrowserLaunchError) throw error;
       throw new BrowserLaunchError("binary_verification");
@@ -2397,7 +2363,6 @@ export class Launcher {
       const args = this.buildArgs(
         profile, port, userDataDir, chromeArgs, relayPort, headless, restoreLastSession, webRtcIp, opts.keepAliveWithoutWindows, geolocation,
         softwareHost,
-        !pendingSession && (opts.autoNavigate ?? true),
       );
       this.log(`launching ${profileId} on port ${port} (seed ${profile.fingerprintSeed})`);
       launchStartedAt = Date.now();
@@ -2455,6 +2420,7 @@ export class Launcher {
       }
       this.procs.set(profileId, proc);
       this.log(`${profileId}: launch stage browser spawned`);
+      mark("spawn");
       this.store.recordLaunch({
         ...provisionalLaunch,
         pid: proc.pid,
@@ -2464,14 +2430,8 @@ export class Launcher {
 
       const ws = await this.waitForCdp(port, proc);
       this.log(`${profileId}: launch stage CDP ready`);
+      mark("cdp");
       profile = this.requireUnchangedProfile(profileId, profileSnapshot, "browser startup");
-      // AXD mobile/tablet emulation: apply the preset to existing tabs now
-      // (before navigation) and to new tabs as they appear. Best-effort —
-      // a watcher failure never fails the launch.
-      try { this.startMobileEmulation(profile, ws); } catch (err) {
-        this.log(`mobile emulation setup failed for ${profileId} (continuing): ${err instanceof Error ? err.message : err}`);
-      }
-
       // Record what this browser actually reports, and check it against any
       // attestation an import supplied. Best-effort by construction — see
       // fingerprint-capture.ts. Placed here, before the window label, cookie
@@ -2488,6 +2448,7 @@ export class Launcher {
         // profile has a proxy, so the recorded value must use the same test.
         webrtc: webRtcPolicy(profile),
       });
+      mark("capture");
       if (capturedFingerprint) {
         // Our own bookkeeping write makes the identity snapshot stale, and the
         // next requireUnchangedProfile would read it as a concurrent edit and
@@ -2679,11 +2640,11 @@ export class Launcher {
       if (pendingSession) this.store.markSessionRestored(profileId, pendingSession);
       // A page sees the real window against the profile's screen, so a window maximized on a
       // larger display would be bigger than that screen. Keep the window no larger than it.
-      // No window-fit for emulation profiles: the CDP override owns the
-      // layout viewport, and the operator may size the window freely.
-      if (profile.chromiumRuntime && !headless && this.watchWindowFitFn && !hasMobilePreset(profile)) {
+      if (profile.chromiumRuntime && !headless && this.watchWindowFitFn) {
         this.startWindowFit(profile, ws, sample);
       }
+      mark("ready");
+      logTiming();
       return { ws, port, nativeSessionRestored, ...(restoreLastSession ? { nativeSessionLoaded: true } : {}) };
     } catch (err) {
       // Roll back partial state so a failed start can't leak a zombie — including the relay, which
@@ -3373,7 +3334,6 @@ export class Launcher {
     // in-memory resource intact so a later retry still knows what it owns.
     this.store.clearLaunch(profileId);
     this.windowFits.get(profileId)?.stop();
-    this.mobileEmulations.get(profileId)?.stop();
     if (launch.firefoxOwner) forgetFirefoxOwner(launch.firefoxOwner);
     this.autofill?.retire(profileId, launch);
     this.liveReserved.delete(launch.debugPort);
@@ -4901,6 +4861,7 @@ export class Launcher {
       (reason) => { if (reason) spawn.failure = reason; },
       () => {},
     );
+    let pollMs = 50;
     while (Date.now() < deadline) {
       try {
         const res = await this.fetchFn(url);
@@ -4918,7 +4879,10 @@ export class Launcher {
       if (spawn.failure) {
         throw new BrowserLaunchError("process_spawn");
       }
-      await sleep(250);
+      // Fast first polls (the browser is often ready within ~100ms), backing
+      // off to 250ms so a slow start does not spin the loopback fetch.
+      await sleep(pollMs);
+      pollMs = Math.min(250, pollMs * 2);
     }
     throw new BrowserLaunchError("cdp_readiness");
   }

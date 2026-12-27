@@ -53,6 +53,8 @@ export const DEFAULT_INBOX = "inbox";
 export interface InboxResult {
   files: number;
   profiles: number;
+  /** New profiles whose imported seed was already in use and was replaced. */
+  reseeded?: number;
   cookiesStripped: number;
   skipped: number;
   errors: Array<{ file: string; id: string; error: string; quarantined?: boolean }>;
@@ -295,13 +297,24 @@ export async function importBuffers(
       `profile(s) ${[...new Set(liveIds)].join(", ")} are currently open; close them before importing identity changes`,
     ], 409);
   }
+  // Round 7: a NEW profile whose imported seed (or full fingerprint tuple)
+  // is already used by another profile — in the store including Trash, or
+  // earlier in this batch — gets a fresh seed instead of cloning that
+  // fingerprint. Same-id re-imports keep their seed (merge above).
+  const batchSeeds = new Set<number>();
+  let reseeded = 0;
+  for (const profile of prepared) {
+    if (store.getProfile(profile.id)) { batchSeeds.add(profile.fingerprintSeed); continue; }
+    if (store.ensureUniqueFingerprint(profile, batchSeeds)) reseeded += 1;
+  }
+  if (reseeded) log(`import: reseeded ${reseeded} profile(s) whose fingerprint was already in use`);
   // Keep these checks adjacent to the single batch write: the hub guard closes
   // the claim-vs-import race after all parsing/timezone I/O has completed.
   beforeCommit?.(prepared);
   store.upsertProfiles(prepared, new Map(collected
     .filter((entry) => entry.sessionBundle !== undefined)
     .map((entry) => [entry.profile.id, entry.sessionBundle!])));
-  return batch.result;
+  return { ...batch.result, ...(reseeded ? { reseeded } : {}) };
 }
 
 /** Import every `*.txt` in `dir` into the store. Creates `dir` if missing. */

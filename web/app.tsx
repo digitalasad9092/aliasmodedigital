@@ -12,8 +12,6 @@ import { ReplacementBuy, StorePage, useCloudStore } from "./store.tsx";
 import { trackStoreEvent, useStoreEvents } from "./store-events.ts";
 import { TrashPage } from "./trash.tsx";
 import { BulkCreatePage } from "./bulk-create.tsx";
-import { DevicePresetPicker } from "./device-presets-ui.tsx";
-import { devicePresetById } from "../device-presets.ts";
 import { parsePastedProxy } from "./proxy-input.ts";
 import { RunOnOpenField, ScriptRunPanel, ScriptsPage } from "./scripts.tsx";
 import { I18nProvider, availableLanguages, languageNativeName, useTranslation } from "./i18n.tsx";
@@ -22,7 +20,7 @@ import { AccessDialog, TeamSettings } from "./team-access.tsx";
 import { localeTimezoneMismatch } from "../profile-locale.ts";
 import { folderTree, folderScope, type FolderInfo } from "../folders.ts";
 import { THEME_KEY, readThemeChoice, themeCookie, type ThemeChoice } from "./theme.ts";
-import { dashboardStats, deviceOsLabel, matchesDeviceFilter, type DeviceFilter } from "./dashboard-stats.ts";
+import { dashboardStats, deviceOsLabel } from "./dashboard-stats.ts";
 import { WIZARD_STEPS, validateCreateStep, validateEditStep, createReviewSummary, editReviewSummary, type WizardStep, type ReviewRow } from "./profile-wizard.ts";
 import {
   type UiProfile,
@@ -1198,7 +1196,7 @@ async function storeDesktopCloudCredentials(
 
 const BLANK_FORM = {
   name: "", engine: "chromium" as "chromium" | "firefox", chromiumRuntime: "" as "" | "aliasmode", group: "", platform: "", proxyType: "http", host: "", port: "", user: "", pass: "",
-  screen: "", platformOs: "", devicePreset: "", customNo: "", username: "", password: "", email: "", emailPassword: "", twofa: "",
+  screen: "", platformOs: "", customNo: "", username: "", password: "", email: "", emailPassword: "", twofa: "",
   timezone: "", locale: "", cores: "", blockMedia: "",
 };
 
@@ -1389,11 +1387,8 @@ function App() {
   const [showDiag, setShowDiag] = useState(false);
   const [q, setQ] = useState("");
   const [group, setGroup] = useState("all");
-  /* AXD dashboard (Phase 2): the home screen shows the hero + real-data stat
-     cards above the same roster; "All profiles" is the plain roster. The
-     device tabs filter that roster by desktop/mobile device. */
+  /* AXD dashboard (Phase 2): hero + real-data stat cards above the roster. */
   const [dashboardHome, setDashboardHome] = useState(true);
-  const [deviceFilter, setDeviceFilter] = useState<DeviceFilter>("all");
   const [profilePage, setProfilePage] = useState(0);
   const [pageSize, setPageSize] = useState(readPageSize);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "no", dir: 1 });
@@ -2380,7 +2375,7 @@ function App() {
     ? profiles.filter((profile) => !folders.some((folder) => folder.name === profile.group)) : [], [isCloudMode, profiles, folders]);
   const breadcrumb = tree.find((folder) => folder.name === group);
   const selectFolder = (name: string) => { setSharedOnly(false); setGroup(name); setDashboardHome(false); setView("profiles"); };
-  const openDashboard = () => { setSharedOnly(false); setGroup("all"); setDeviceFilter("all"); setDashboardHome(true); setView("profiles"); };
+  const openDashboard = () => { setSharedOnly(false); setGroup("all"); setDashboardHome(true); setView("profiles"); };
   const folderLabel = (name: string) => folders.find((folder) => folder.name === name)?.label ?? name;
 
   /**
@@ -2410,7 +2405,6 @@ function App() {
   const filtered = useMemo(() => {
     const matched = profiles.filter((p) => {
       if (sharedOnly ? !sharedProfiles.includes(p) : group !== "all" && !selectedScope.has(p.group)) return false;
-      if (!matchesDeviceFilter(p, deviceFilter)) return false;
       if (q) {
         const needle = q.toLowerCase();
         const no = numbering.get(p.id)?.value ?? "";
@@ -2431,12 +2425,12 @@ function App() {
       if (left > right) return sort.dir;
       return a.id.localeCompare(b.id);
     });
-  }, [profiles, group, sharedOnly, sharedProfiles, selectedScope, deviceFilter, q, sort, numbering]);
+  }, [profiles, group, sharedOnly, sharedProfiles, selectedScope, q, sort, numbering]);
 
   const profilePageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const visibleProfilePage = Math.min(profilePage, profilePageCount - 1);
   const visibleProfiles = filtered.slice(visibleProfilePage * pageSize, (visibleProfilePage + 1) * pageSize);
-  useEffect(() => setProfilePage(0), [q, group, sharedOnly, deviceFilter, pageSize]);
+  useEffect(() => setProfilePage(0), [q, group, sharedOnly, pageSize]);
 
   const editSerial = editId ? profiles.find((profile) => profile.id === editId)?.serial ?? null : null;
   const editRunning = editId ? profiles.find((profile) => profile.id === editId)?.running === true : false;
@@ -2833,11 +2827,10 @@ function App() {
   };
   // Open prefilled with the folder you're browsing; close always resets so a
   // cancelled draft never leaks into the next open.
-  const openCreate = (devicePresetId = "") => {
+  const openCreate = () => {
     resetCreateProxyCheck();
     const defaultPreset = presets.find((preset) => preset.isDefault);
-    const devicePreset = devicePresetById(devicePresetId || undefined);
-    setForm({ ...BLANK_FORM, engine: appMode?.defaultEngine ?? "chromium", chromiumRuntime: appMode?.defaultChromiumRuntime ?? "", group: group !== "all" && (!isCloudMode || editableGroups.includes(group)) ? group : "", ...(defaultPreset ? presetCreateFields(defaultPreset.settings) : {}), ...(devicePreset ? { devicePreset: devicePreset.id, screen: `${devicePreset.screenWidth}x${devicePreset.screenHeight}` } : {}) });
+    setForm({ ...BLANK_FORM, engine: appMode?.defaultEngine ?? "chromium", chromiumRuntime: appMode?.defaultChromiumRuntime ?? "", group: group !== "all" && (!isCloudMode || editableGroups.includes(group)) ? group : "", ...(defaultPreset ? presetCreateFields(defaultPreset.settings) : {}) });
     setProxyPaste("");
     setProxyPasteOk(null);
     setCreateErr(null);
@@ -2845,7 +2838,7 @@ function App() {
     setCreateProxyOpen(profiles.some((profile) => !!profile.proxy) || savedProxyCount > 0);
     setPickedSavedProxy(""); setSavedProxies([]);
     if (savedProxyCount > 0 && !appMode?.legacyRemote) void loadSavedProxies();
-    setCreateStep(devicePreset ? 1 : 0);
+    setCreateStep(0);
     setShowCreate(true);
   };
   const closeCreate = () => {
@@ -2936,7 +2929,6 @@ function App() {
         platform: form.platform,
         screen: form.screen,
         ...(form.platformOs ? { platformOs: form.platformOs } : {}),
-        ...(form.devicePreset ? { devicePreset: form.devicePreset } : {}),
         ...(form.timezone.trim() ? { timezone: form.timezone.trim() } : {}),
         ...(form.locale.trim() ? { locale: form.locale.trim() } : {}),
         ...(form.cores.trim() ? { cores: form.cores.trim() } : {}),
@@ -3007,7 +2999,7 @@ function App() {
           proxyError: p.proxyError ?? "",
           username: p.username, password: p.password,
           email: p.email, emailPassword: p.emailPassword, twofa: p.twofa,
-          resolution: p.resolution, tags: p.tags, devicePreset: p.devicePreset ?? "",
+          resolution: p.resolution, tags: p.tags,
           customNo: p.customNo ?? "",
           platformOs: p.platformOs ?? "",
           timezone: p.timezone,
@@ -3019,7 +3011,7 @@ function App() {
         setEditCredsOpen([p.username, p.password, p.email, p.emailPassword, p.twofa].some((v) => !!v));
         setEditInitialProxy({ proxy: p.proxy, proxyType: p.proxyType || "http" });
         setEditInitialFingerprint({
-          resolution: p.resolution, platformOs: p.platformOs ?? "", devicePreset: p.devicePreset ?? "", timezone: p.timezone ?? "",
+          resolution: p.resolution, platformOs: p.platformOs ?? "", timezone: p.timezone ?? "",
           locale: p.locale ?? "", cores: p.cores ?? "", fingerprintSeed: p.fingerprintSeed ?? "",
         });
         setEditEngine(p.engine === "firefox" ? "firefox" : "chromium");
@@ -3303,7 +3295,10 @@ function App() {
     setActionErr(null);
     setBusy((b) => { const n = { ...b }; ids.forEach((id) => (n[id] = true)); return n; });
     const issues: string[] = [];
-    await runPool(ids, 4, async (id) => {
+    // Round 7: 6 concurrent opens (sidecar admission allows 7 starts, one
+    // slot stays reserved for stop/cleanup) — bulk open feels instant
+    // without spawning every browser at once.
+    await runPool(ids, 6, async (id) => {
       try {
         const r = await op(id);
         if (r?.ok === false) issues.push(`${id}: ${r.error || "action failed"}`);
@@ -4142,7 +4137,7 @@ function App() {
                 <span className="axd-eyebrow">{t("Next Gen Browser Management")}</span>
                 <h2>AXD Browser</h2>
                 <p className="axd-tagline">{t("Your Digital World. Your Control.")}</p>
-                <p className="axd-hero-sub">{t("Manage multiple profiles, test across devices, and automate your workflow with ease.")}</p>
+                <p className="axd-hero-sub">{t("Manage multiple profiles and automate your workflow with ease.")}</p>
                 <div className="axd-hero-actions">
                   <button className="btn primary" disabled={!canEditCloud} onClick={() => openCreate()}>
                     <Icon name="plus" className="sm" />{t("Create New Profile")}
@@ -4161,7 +4156,7 @@ function App() {
               <div className="axd-stat">
                 <span className="axd-stat-icon"><Icon name="profiles" /></span>
                 <span className="axd-stat-body"><small>{t("Total Profiles")}</small><b>{axdStats.total.toLocaleString()}</b>
-                <span>{t("{desktop} desktop · {mobile} mobile", { desktop: axdStats.desktop, mobile: axdStats.mobile })}</span></span>
+                <span>{t("{chromium} Chromium · {firefox} Firefox", { chromium: axdStats.chromium, firefox: axdStats.firefox })}</span></span>
               </div>
               <div className="axd-stat">
                 <span className="axd-stat-icon"><Icon name="play" /></span>
@@ -4190,23 +4185,6 @@ function App() {
           <div className="axd-profilebar-title">
             <strong>{t("Profile Management")}</strong>
             <span>{t("Manage all your browser profiles in one place.")}</span>
-          </div>
-          <div className="axd-device-tabs" role="tablist" aria-label={t("Device filter")}>
-            <button type="button" role="tab" aria-selected={deviceFilter === "all"}
-              className={`axd-device-tab${deviceFilter === "all" ? " active" : ""}`}
-              onClick={() => setDeviceFilter("all")}>
-              <Icon name="profiles" className="sm" />{t("All")} ({axdStats.total.toLocaleString()})
-            </button>
-            <button type="button" role="tab" aria-selected={deviceFilter === "desktop"}
-              className={`axd-device-tab${deviceFilter === "desktop" ? " active" : ""}`}
-              onClick={() => setDeviceFilter("desktop")}>
-              <Icon name="laptop" className="sm" />{t("Desktop")} ({axdStats.desktop.toLocaleString()})
-            </button>
-            <button type="button" role="tab" aria-selected={deviceFilter === "mobile"}
-              className={`axd-device-tab${deviceFilter === "mobile" ? " active" : ""}`}
-              onClick={() => setDeviceFilter("mobile")}>
-              <Icon name="smartphone" className="sm" />{t("Mobile")} ({axdStats.mobile.toLocaleString()})
-            </button>
           </div>
           <span className="spacer" />
           <button className="btn primary" disabled={!canEditCloud} onClick={() => openCreate()}>
@@ -4457,7 +4435,7 @@ function App() {
                   {columnVisible("device") && (
                     <td className="col-device" title={deviceOsLabel(p)}>
                       <span className="device-cell">
-                        <Icon name={p.mobilePersona || p.deviceOs === "android" || p.deviceOs === "ios" ? "smartphone" : "laptop"} className="sm" />
+                        <Icon name={p.mobilePersona ? "smartphone" : "laptop"} className="sm" />
                         {deviceOsLabel(p)}
                       </span>
                     </td>
@@ -4597,9 +4575,10 @@ function App() {
                               className="btn sm primary"
                               aria-label={`Open ${p.name}`}
                               disabled={busy[p.id]}
+                              aria-busy={!!busy[p.id]}
                               onClick={() => act(p.id, openCountedProfile)}
                             >
-                              <Icon name="play" className="sm" />{openLabel(p)}
+                              {busy[p.id] ? <span className="btn-spinner" aria-hidden="true" /> : <Icon name="play" className="sm" />}{openLabel(p)}
                             </button>
                           </>
                         ) : (
@@ -4608,9 +4587,10 @@ function App() {
                             aria-label={`Open ${p.name}`}
                             title={p.lockedBy ? `Open — session writer: ${p.lockedBy}; this browser will not save its session back` : undefined}
                             disabled={busy[p.id]}
+                            aria-busy={!!busy[p.id]}
                             onClick={() => act(p.id, openCountedProfile)}
                           >
-                            <Icon name="play" className="sm" />{openLabel(p)}
+                            {busy[p.id] ? <span className="btn-spinner" aria-hidden="true" /> : <Icon name="play" className="sm" />}{openLabel(p)}
                           </button>
                         )}
                       </span>
@@ -4637,7 +4617,7 @@ function App() {
                         <>
                           <b>{t("No matches")}</b>
                           <p>{t("No profiles match the current filters.")}</p>
-                          <button className="btn" onClick={() => { setQ(""); setGroup("all"); setDeviceFilter("all"); }}>{t("Clear filters")}</button>
+                          <button className="btn" onClick={() => { setQ(""); setGroup("all"); }}>{t("Clear filters")}</button>
                         </>
                       )}
                     </div>
@@ -5121,16 +5101,6 @@ function App() {
             </div>
           </section>
           <section className="settings-card">
-            <header><Icon name="smartphone" className="sm" /><h2>{t("Mobile profiles are emulation")}</h2></header>
-            <div className="card-body">
-              <p>{t("Android and iOS profiles in AXD Browser are mobile browser emulation for device testing: an emulated viewport, device pixel ratio, touch input and a mobile user-agent on top of the desktop engine. They are not a real Android or iOS device or operating system — there is no mobile app store, telephony, carrier or device hardware.")}</p>
-              <p>{t("Chromium profiles get the full emulation. Firefox applies the screen, window size, user-agent and touch points, but device pixel ratio is not emulated on Firefox. On Chromium the user-agent, client-hints headers (Sec-CH-UA, platform, mobile, model), Accept-Language, viewport, device pixel ratio and touch all agree with the chosen Android/iOS/Tablet device, so sites see one consistent mobile browser. For social-media logins, Android profiles are recommended: an iOS Safari user-agent inside the Chromium engine cannot carry Chromium client hints, so Android is the more consistent choice. WebGL, fonts and hardware signals still come from the desktop engine persona. If a site temporarily limits a login, that can also be the account or IP address being rate-limited — waiting, or using a proxy whose location matches the profile timezone and language, helps more than repeated attempts.")}</p>
-              <div className="axd-help-actions">
-                <button type="button" className="btn" onClick={() => { setDeviceFilter("mobile"); setDashboardHome(false); setView("profiles"); }}>{t("View mobile profiles")}</button>
-              </div>
-            </div>
-          </section>
-          <section className="settings-card">
             <header><Icon name="settings" className="sm" /><h2>{t("Keyboard shortcuts")}</h2></header>
             <div className="card-body">
               <div className="settings-row"><span>{t("Focus profile search")}</span><kbd className="kbd">/</kbd></div>
@@ -5461,20 +5431,6 @@ function App() {
                   disabled={creating}
                 />
               )}
-              <DevicePresetPicker
-                value={form.devicePreset}
-                engine={form.engine}
-                disabled={creating}
-                onChange={(presetId) => {
-                  const preset = devicePresetById(presetId || undefined);
-                  setForm((current) => ({
-                    ...current,
-                    devicePreset: presetId,
-                    ...(preset ? { screen: `${preset.screenWidth}x${preset.screenHeight}` } : {}),
-                    ...(preset && preset.category === "desktop" ? { platformOs: preset.os } : {}),
-                  }));
-                }}
-              />
               <FingerprintSettings
                 engine={form.engine} chromiumRuntime={appMode?.legacyRemote ? "" : appMode?.chromiumRuntime ?? form.chromiumRuntime}
                 screen={form.screen} onScreenChange={(value) => setF("screen", value)}
@@ -5693,22 +5649,6 @@ function App() {
                       }}
                       onPresetsChange={setPresets}
                       disabled={editSaving || timezoneBusy || editLoading}
-                    />
-                  )}
-                  {editEngine && (
-                    <DevicePresetPicker
-                      value={editForm.devicePreset ?? ""}
-                      engine={editEngine}
-                      disabled={editSaving || editLoading}
-                      onChange={(presetId) => {
-                        const preset = devicePresetById(presetId || undefined);
-                        setEditForm((current) => ({
-                          ...current,
-                          devicePreset: presetId,
-                          ...(preset ? { resolution: `${preset.screenWidth}*${preset.screenHeight}` } : {}),
-                          ...(preset && preset.category === "desktop" && editEngine === "chromium" ? { platformOs: preset.os } : {}),
-                        }));
-                      }}
                     />
                   )}
                   {editEngine && <FingerprintSettings

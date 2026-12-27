@@ -2,8 +2,9 @@
  * Build a brand-new profile from scratch (the "New Profile" flow).
  *
  * Unlike AdsPower's multi-tab fingerprint form, the operator does NOT configure
- * the fingerprint by hand: a fresh unique id yields a unique deterministic seed,
- * and CloakBrowser derives a coherent, unique fingerprint + UA from that seed at
+ * the fingerprint by hand: each profile gets a crypto-random fingerprint seed
+ * (uniqueness enforced by the store, including Trash), and the engine derives
+ * a coherent fingerprint + UA from that seed at
  * launch (forcing a separate UA would risk UA/UA-CH desync). The operator only
  * supplies name / folder / proxy / (optional) screen; the initial host timezone
  * is saved without a network lookup. Chromium receives a deterministic launch seed;
@@ -11,10 +12,9 @@
  */
 
 import type { Profile, ProfileEngine, ProxySpec } from "./types.ts";
-import { applyFirefoxDevicePreset, completeProfileFingerprint, createFirefoxProfileConfig, firefoxPersonaOs, normalizeChromiumRuntime, syncFirefoxTimezone } from "./firefox-config.ts";
-import { applyDevicePreset, devicePresetById, normalizeDevicePresetId } from "./device-presets.ts";
+import { completeProfileFingerprint, createFirefoxProfileConfig, firefoxPersonaOs, normalizeChromiumRuntime, normalizeLegacyMobileProfile, syncFirefoxTimezone } from "./firefox-config.ts";
 import { chromiumDeviceScale, defaultChromiumRuntime, hostDisplayScale, hostDisplaySize } from "./aliasmode-chromium.ts";
-import { deterministicSeed, generateProfileHardware, hostPlatformOs, newChromiumIdentity, newProfileGpuIdentity, platformFromUA, switchOff } from "./fingerprint.ts";
+import { generateProfileHardware, hostPlatformOs, newChromiumIdentity, newProfileGpuIdentity, platformFromUA, randomFingerprintSeed, seedFraction, switchOff } from "./fingerprint.ts";
 import { hostGpuVendor } from "./host-gpu.ts";
 import { normalizeProxySpec } from "./proxy.ts";
 import { isFirefoxAddonId } from "./extensions.ts";
@@ -43,9 +43,8 @@ export interface NewProfileInput {
   /** Fingerprint OS override: "windows" | "macos" | "linux". Empty/omitted → host OS. */
   platformOs?: string;
   /**
-   * AXD device preset id (device-presets.ts) to emulate, e.g. "iphone-15-pro".
-   * A preset sets the screen and user-agent; a mobile/tablet preset is
-   * browser emulation for device testing, not a real mobile OS.
+   * Deprecated (round 7): mobile profiles were removed. Accepted for API
+   * backward compatibility and ignored — every new profile is desktop.
    */
   devicePreset?: string;
   /** Operator-chosen serial shown in the roster and the browser window title. */
@@ -71,8 +70,15 @@ const SCREENS: Array<[number, number]> = [
 ];
 
 function randomId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  return Array.from(bytes, (b) => (b % 36).toString(36)).join(""); // 8 base36 chars, AdsPower-ish
+  // Rejection-sample bytes < 252 (= 7*36) so every base36 char is equally
+  // likely; a plain % 36 over-represents residues 0-3.
+  const chars: string[] = [];
+  while (chars.length < 8) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(16))) {
+      if (byte < 252 && chars.length < 8) chars.push((byte % 36).toString(36));
+    }
+  }
+  return chars.join(""); // 8 base36 chars, AdsPower-ish
 }
 
 /**
@@ -130,7 +136,7 @@ function newProfileGpuVendor(): string | undefined {
 export function buildNewProfile(
   input: NewProfileInput,
   exists: (id: string) => boolean,
-  seedFor: (id: string) => number = deterministicSeed,
+  seedFor: (id: string) => number = () => randomFingerprintSeed(),
   gpuVendor = newProfileGpuVendor(),
 ): Profile {
   const id = generateId(exists);
@@ -144,18 +150,13 @@ export function buildNewProfile(
   const chromiumRuntime = input.chromiumRuntime
     ? normalizeChromiumRuntime(input.chromiumRuntime, engine)
     : engine === "chromium" ? defaultChromiumRuntime() : undefined;
-  const preset = devicePresetById(normalizeDevicePresetId(input.devicePreset));
   const screen = (input.screen || "").trim();
   // A real Firefox reports the display it runs on, and its window then fits that display.
   const display = hostScreenFloor(engine, chromiumRuntime);
-  const selected = preset
-    ? { width: preset.screenWidth, height: preset.screenHeight }
-    : screen ? parseStrictResolution(screen) : engine === "firefox" && display ? display : defaultScreen(display);
-  // A desktop preset names the engine persona; a mobile/tablet preset keeps
-  // the chosen/host desktop persona underneath the emulation layer.
-  const platformOs = preset?.category === "desktop"
-    ? preset.os as "windows" | "macos" | "linux"
-    : parsePlatformOs(input.platformOs) ?? hostPlatformOs();
+  // The auto screen is drawn from the seed (not Math.random), so the whole
+  // generated tuple is a function of the unique seed.
+  const selected = screen ? parseStrictResolution(screen) : engine === "firefox" && display ? display : defaultScreen(display, () => seedFraction(seed ^ 0x51ab3));
+  const platformOs = parsePlatformOs(input.platformOs) ?? hostPlatformOs();
   const firefox = engine === "firefox"
     ? createFirefoxProfileConfig(selected.width, selected.height, platformOs, seed, gpuVendor)
     : undefined;
@@ -196,12 +197,6 @@ export function buildNewProfile(
     cookies: [],
     seeded: false,
   });
-  if (preset) {
-    // Sets devicePreset, screen and UA from the preset (platformOs already
-    // resolved above); Firefox also gets its config UA/touch/screen values.
-    applyDevicePreset(profile, preset.id, hostPlatformOs());
-    applyFirefoxDevicePreset(profile);
-  }
   return profile;
 }
 
@@ -217,15 +212,15 @@ export function freshIdentity(
   taken: (seed: number) => boolean = () => false,
   gpuVendor = newProfileGpuVendor(),
 ): Profile {
+  profile = normalizeLegacyMobileProfile(profile);
   let seed: number;
-  do seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-  while (seed === 0 || seed === profile.fingerprintSeed || taken(seed));
+  do seed = randomFingerprintSeed();
+  while (seed === profile.fingerprintSeed || taken(seed));
   const engine = profile.engine ?? "chromium";
   const fresh = buildNewProfile({
     engine,
     ...(engine === "chromium" ? { chromiumRuntime: profile.chromiumRuntime ?? "cloakbrowser" } : {}),
     platformOs: engine === "firefox" ? firefoxPersonaOs(profile) : profile.platformOs,
-    ...(profile.devicePreset ? { devicePreset: profile.devicePreset } : {}),
   }, () => false, () => seed, gpuVendor);
   // The stored identity goes too: the new one takes this computer's GPU decision, as a new profile does.
   const { displayScale: _scale, fpObserved: _observed, fpExpected: _expected, fpVerdict: _verdict, hardware, identity: _identity, ...kept } = profile;
@@ -282,10 +277,8 @@ export function withDefaultBrowser(profile: Profile, gpuVendor = newProfileGpuVe
     timezone: profile.timezone || (typeof timezone === "string" ? timezone : Intl.DateTimeFormat().resolvedOptions().timeZone),
   };
   syncFirefoxTimezone(imported);
-  // An imported AXD mobile-emulation profile keeps its preset UA/touch/screen.
-  applyFirefoxDevicePreset(imported);
-  if (imported.devicePreset) imported.ua = devicePresetById(imported.devicePreset)?.userAgent ?? imported.ua;
-  return completeProfileFingerprint(imported);
+  // A legacy AXD mobile-preset import becomes a desktop profile (round 7).
+  return completeProfileFingerprint(normalizeLegacyMobileProfile(imported));
 }
 
 /** "Shop 1" → "Shop 1 copy", then "Shop 1 copy 2", … skipping names in use. */
@@ -304,7 +297,7 @@ export function duplicateProfileName(name: string, existingNames: Iterable<strin
  * Duplicate a profile as a brand-new, isolated profile (AXD Phase 3).
  *
  * Copied: name (with a " copy" suffix), group, account platform, engine and
- * Chromium runtime, device platform and AXD device preset, screen, proxy, timezone/locale (and
+ * Chromium runtime, device platform, screen, proxy, timezone/locale (and
  * their manual flags), block-media, tags, extensions and the stored
  * account credentials — it is the operator's own profile, duplicated on
  * purpose.
@@ -320,6 +313,7 @@ export function duplicateProfile(
   existingNames: Iterable<string> = [],
   gpuVendor = newProfileGpuVendor(),
 ): Profile {
+  source = normalizeLegacyMobileProfile(source);
   const engine = source.engine ?? "chromium";
   const fresh = buildNewProfile({
     engine,
@@ -329,7 +323,6 @@ export function duplicateProfile(
     platform: source.platform ?? "",
     screen: `${source.screenWidth}x${source.screenHeight}`,
     platformOs: engine === "firefox" ? firefoxPersonaOs(source) : source.platformOs,
-    ...(source.devicePreset ? { devicePreset: source.devicePreset } : {}),
     username: source.username,
     password: source.password,
     email: source.email ?? "",
@@ -360,4 +353,22 @@ export function duplicateProfile(
     copy.firefox = { ...copy.firefox, config: { ...config, timezone: source.timezone } };
   }
   return completeProfileFingerprint(copy);
+}
+
+/**
+ * Give a profile a different fingerprint seed in place (round 7 uniqueness
+ * enforcement): used when a generated/imported seed is already taken by
+ * another profile. Seed-derived stored fields are redrawn (CloakBrowser
+ * hardware); measured/imported fingerprint expectations are dropped
+ * because the identity they described no longer exists. Cookies, storage,
+ * proxy, timezone/locale and screen are untouched.
+ */
+export function reseedProfile(profile: Profile, seed: number): Profile {
+  const next: Profile = { ...profile, fingerprintSeed: seed };
+  if ((next.engine ?? "chromium") === "chromium" && !next.chromiumRuntime && next.hardware) {
+    next.hardware = generateProfileHardware(seed);
+  }
+  delete next.fpExpected;
+  delete next.fpVerdict;
+  return next;
 }
