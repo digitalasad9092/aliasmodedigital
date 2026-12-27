@@ -1392,6 +1392,7 @@ td.col-group .chip { display: inline-block; line-height: 18px; vertical-align: m
 .fingerprint-grid .hint { grid-column: 1 / -1; }
 /* Fingerprint presets: pick one to fill the form, or save the form as one. */
 .preset-picker { display: flex; flex-direction: column; gap: 8px; padding: 12px 13px; border: 1px solid var(--line); border-radius: var(--r-lg); }
+.preset-picker.compact { gap: 6px; padding: 10px 12px; }
 .preset-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .preset-row .select { flex: 1 1 180px; min-width: 0; }
 .preset-row .preset-name { flex: 1 1 160px; min-width: 0; }
@@ -2308,7 +2309,20 @@ td.col-browser, td.col-device, td.col-status { overflow: hidden; text-overflow: 
 
 /* Phase 4 — device presets / mobile emulation */
 .device-preset-picker { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.device-preset-picker select { width: 100%; min-width: 0; box-sizing: border-box; }
+/* Device icon cards, matching the browser-engine cards above. */
+.device-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.device-option {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 64px; padding: 10px 6px; cursor: pointer;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  font-size: 12.5px; font-weight: 550;
+  transition: background .13s var(--ease), border-color .13s var(--ease), color .13s var(--ease);
+}
+.device-option:hover { border-color: var(--accent); }
+.device-option.selected { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.device-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.device-option:disabled { opacity: .55; cursor: default; }
+@media (max-width: 560px) { .device-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .axd-page { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 28px; min-height: 0; overflow-y: auto; box-sizing: border-box; }
 .axd-page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .axd-page-action { flex: 0 0 auto; white-space: nowrap; }
@@ -2406,13 +2420,19 @@ table tbody tr:hover { background: var(--surface-hover); }
   position: sticky; top: 0; z-index: 40;
   box-shadow: var(--sh-sm);
 }
-.axd-wizard-modal { max-width: 700px; }
-.axd-wizard-modal .modal-body { gap: 16px; padding: 20px 24px; }
-.axd-wizard-modal .modal-head, .axd-wizard-modal .modal-foot { padding-left: 24px; padding-right: 24px; }
+.axd-wizard-modal { max-width: 680px; }
+/* Compact wizard: height follows content, tight gaps, scroll only if the
+   viewport is short. The .fld flex basis must apply ONLY inside .fld-row:
+   unscoped, it also hit fields stacked directly in the column modal body,
+   where flex-basis became a ~180px tall empty gap (step 2 screenshot). */
+.axd-wizard-modal .modal-body { gap: 12px; padding: 16px 22px; }
+.axd-wizard-modal .modal-head, .axd-wizard-modal .modal-foot { padding-left: 22px; padding-right: 22px; }
 .axd-wizard-modal .fld-row { flex-wrap: wrap; gap: 12px; }
-.axd-wizard-modal .fld { flex: 1 1 180px; }
-.axd-wizard-modal .fld.grow { flex: 2 1 220px; }
-.axd-wizard-modal .fld.no { flex: 0 1 120px; }
+.axd-wizard-modal .fld-row > .fld { flex: 1 1 180px; }
+.axd-wizard-modal .fld-row > .fld.grow { flex: 2 1 220px; }
+.axd-wizard-modal .fld-row > .fld.no { flex: 0 1 120px; }
+.axd-wizard-modal .browser-card { min-height: 64px; padding: 10px 20px; gap: 6px; }
+.axd-wizard-modal .preset-picker { gap: 6px; padding: 10px 12px; }
 .axd-wizard-modal .fld input, .axd-wizard-modal .fld select, .axd-wizard-modal .fld textarea {
   width: 100%; min-width: 0; box-sizing: border-box;
 }
@@ -2431,7 +2451,7 @@ table tbody tr:hover { background: var(--surface-hover); }
   .axd-wizard-modal .modal-body { padding: 16px; }
   .axd-wizard-modal .modal-head, .axd-wizard-modal .modal-foot { padding-left: 16px; padding-right: 16px; flex-wrap: wrap; }
   .axd-wizard-modal .axd-wizard-steps li { flex: 1 1 42%; }
-  .axd-wizard-modal .fld, .axd-wizard-modal .fld.grow, .axd-wizard-modal .fld.no { flex: 1 1 100%; }
+  .axd-wizard-modal .fld-row > .fld, .axd-wizard-modal .fld-row > .fld.grow, .axd-wizard-modal .fld-row > .fld.no { flex: 1 1 100%; }
   .axd-wizard-review dl > div { flex-direction: column; gap: 2px; }
   .axd-wizard-review dd { text-align: left; }
 }

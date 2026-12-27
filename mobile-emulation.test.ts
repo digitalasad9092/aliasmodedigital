@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { adaptedViewportWidth, mobileWindowBounds, watchMobileEmulation } from "./mobile-emulation.ts";
+import { emulationScaleForWindow, mobileWindowBounds, watchMobileEmulation } from "./mobile-emulation.ts";
 import { devicePresetById } from "./device-presets.ts";
 
 /** Minimal fake CDP socket: records sends, replies from a scripted target list. */
@@ -53,12 +53,13 @@ test("applies emulation commands to existing tabs and to new tabs as they appear
   const socket = FakeSocket.instances[0]!;
   const emulation = socket.sent.filter((m) => m.method.startsWith("Emulation."));
   expect(emulation.map((m) => m.method)).toEqual([
+    "Emulation.setDefaultBackgroundColorOverride",
     "Emulation.setDeviceMetricsOverride",
     "Emulation.setTouchEmulationEnabled",
     "Emulation.setUserAgentOverride",
   ]);
   expect(emulation[0]!.sessionId).toBe("session-tab-1");
-  expect(emulation[0]!.params).toMatchObject({ width: 393, height: 852, deviceScaleFactor: 3, mobile: true });
+  expect(emulation[1]!.params).toMatchObject({ width: 393, height: 852, deviceScaleFactor: 3, mobile: true });
 
   // A new tab gets the same treatment on a later poll; tab-1 is not re-applied.
   socket.targets = [...socket.targets, { targetId: "tab-2", type: "page" }, { targetId: "worker", type: "service_worker" }];
@@ -112,14 +113,16 @@ test("watcher resizes the browser window once to fit the emulated viewport", asy
   watcher.stop();
 });
 
-test("adapted width only for an engine minimum clamp, never a huge window", () => {
-  const pixel = devicePresetById("android-pixel-8")!; // 412 viewport
-  expect(adaptedViewportWidth(pixel, 428, 16)).toBeUndefined(); // fits exactly
-  expect(adaptedViewportWidth(pixel, 500, 16)).toBe(484); // ~500px engine minimum
-  expect(adaptedViewportWidth(pixel, 1200, 16)).toBeUndefined(); // dragged/maximized: leave preset
+test("page scale only for an engine minimum clamp, never a huge window", () => {
+  const pixel = devicePresetById("android-pixel-8")!; // 412x915 viewport
+  expect(emulationScaleForWindow(pixel, 428, 1005, 16, 90)).toBeUndefined(); // fits exactly
+  const fit = emulationScaleForWindow(pixel, 500, 1005, 16, 90)!; // ~500px engine minimum
+  expect(fit.scale).toBeCloseTo(484 / 412);
+  expect(fit.heightOverride).toBe(Math.floor(915 / (484 / 412)));
+  expect(emulationScaleForWindow(pixel, 1200, 1005, 16, 90)).toBeUndefined(); // dragged/maximized: leave preset
 });
 
-test("watcher adapts the emulated width when the window cannot shrink to the viewport", async () => {
+test("watcher scales the true viewport when the window cannot shrink to it", async () => {
   FakeSocket.instances = [];
   FakeSocket.actualWindowWidth = 500; // Chromium minimum window width on Windows
   const watcher = watchMobileEmulation("ws://127.0.0.1:1/devtools", devicePresetById("android-pixel-8")!, {
@@ -132,9 +135,11 @@ test("watcher adapts the emulated width when the window cannot shrink to the vie
   await sleep(60);
   const socket = FakeSocket.instances[0]!;
   const metrics = socket.sent.filter((m) => m.method === "Emulation.setDeviceMetricsOverride");
-  // First the preset viewport, then re-applied adapted to fill the window.
-  expect(metrics.map((m) => m.params.width)).toEqual([412, 484]);
-  expect(metrics[1]!.params).toMatchObject({ screenWidth: 484, height: 915, deviceScaleFactor: 2.625 });
+  // True preset viewport/screen both times; second application adds the
+  // page scale that fills the clamped window edge-to-edge.
+  expect(metrics.map((m) => m.params.width)).toEqual([412, 412]);
+  expect(metrics[1]!.params).toMatchObject({ screenWidth: 412, screenHeight: 915, deviceScaleFactor: 2.625 });
+  expect(metrics[1]!.params.scale).toBeCloseTo(484 / 412);
   expect(socket.sent.some((m) => m.method === "Emulation.setTimezoneOverride")).toBe(true);
   expect(socket.sent.some((m) => m.method === "Emulation.setLocaleOverride")).toBe(true);
   // The frame was measured before the override was applied.
@@ -142,4 +147,36 @@ test("watcher adapts the emulated width when the window cannot shrink to the vie
   expect(order.indexOf("Runtime.evaluate")).toBeLessThan(order.indexOf("Emulation.setDeviceMetricsOverride"));
   watcher.stop();
   FakeSocket.actualWindowWidth = 409;
+});
+
+test("auto-attach applies overrides before first navigation and releases the target", async () => {
+  FakeSocket.instances = [];
+  FakeSocket.actualWindowWidth = 409;
+  const watcher = watchMobileEmulation("ws://127.0.0.1:1/devtools", devicePresetById("android-pixel-8")!, {
+    intervalMs: 60_000, // no poll help: auto-attach alone must handle the new tab
+    fitVerifyDelayMs: 1,
+    chromeMajor: 159,
+    WebSocket: FakeSocket as any,
+  });
+  await sleep(30);
+  const socket = FakeSocket.instances[0]!;
+  const autoAttach = socket.sent.find((m) => m.method === "Target.setAutoAttach");
+  expect(autoAttach!.params).toMatchObject({ autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+  // Simulate Chromium pausing a brand-new tab before its first navigation.
+  socket.onmessage?.({ data: JSON.stringify({
+    method: "Target.attachedToTarget",
+    params: {
+      sessionId: "session-tab-new",
+      waitingForDebugger: true,
+      targetInfo: { targetId: "tab-new", type: "page", url: "https://x.com/" },
+    },
+  }) });
+  await sleep(30);
+  const forNew = socket.sent.filter((m) => m.sessionId === "session-tab-new").map((m) => m.method);
+  expect(forNew).toContain("Emulation.setUserAgentOverride");
+  // Released only after the overrides, so the first request is already mobile.
+  expect(forNew.indexOf("Runtime.runIfWaitingForDebugger")).toBeGreaterThan(forNew.indexOf("Emulation.setUserAgentOverride"));
+  const ua = socket.sent.find((m) => m.sessionId === "session-tab-new" && m.method === "Emulation.setUserAgentOverride")!;
+  expect(ua.params.userAgent).toContain("Chrome/159.0.0.0");
+  watcher.stop();
 });

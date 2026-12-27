@@ -50,11 +50,11 @@ import type { SearchProviderBootstrapOptions, SearchProviderSetupResult } from "
 import { assertSafeProfileId } from "./profile-id.ts";
 import { dpapiKeysReadable, localStateDpapiKey } from "./dpapi.ts";
 import { captureFingerprint, recordCapture } from "./fingerprint-capture.ts";
-import { openChromiumPages } from "./cdp.ts";
+import { AXD_STARTUP_SPLASH_URL, openChromiumPages } from "./cdp.ts";
 import type { FingerprintSample } from "./diagnose.ts";
 import { claimedScreenArea, watchWindowFit } from "./window-fit.ts";
 import { watchMobileEmulation } from "./mobile-emulation.ts";
-import { devicePresetById, hasMobilePreset, isMobilePreset } from "./device-presets.ts";
+import { acceptLanguageForLocale, devicePresetById, hasMobilePreset, isMobilePreset } from "./device-presets.ts";
 import { applySessionToEndpoint, bundleTabUrls, canonicalUserPageUrl, parseCapturedSessionBundle, readSessionInSubprocess, sessionCaptureSeed, SessionRestoreError, telegramHomeClient } from "./session.ts";
 import { resolvePlaywrightRuntime, runPlaywrightWorker } from "./playwright-runtime.ts";
 import { callFirefoxOwner, closeFirefoxOwner, firefoxEndpoint, FirefoxOwnerError, forgetFirefoxOwner, reserveFirefoxOwner, startFirefoxOwner, firefoxOwnerExitLine, type FirefoxOwner } from "./firefox-runtime.ts";
@@ -1524,6 +1524,7 @@ export class Launcher {
     keepAlive = false,
     geolocation?: ProfileGeolocation,
     softwareHost = false,
+    startupSplash = false,
   ): string[] {
     const { chromeArgs } = splitLaunchUrls(launchArgs);
     const forwardedArgs = validateForwardedLaunchArgs(chromeArgs);
@@ -1685,6 +1686,11 @@ export class Launcher {
       args.push("--allow-browser-signin=false");
     }
     args.push(...this.baseArgs, ...forwardedArgs.filter((arg) => !profile.chromiumRuntime || !arg.startsWith(disableFeatures)));
+    // Fresh interactive launch: open on the AXD splash instead of a white
+    // blank tab while capture/session setup run; the first startup
+    // navigation replaces this tab. Never with session restore (restored
+    // tabs paint themselves) or automation launches.
+    if (startupSplash && !headless && !restoreLastSession) args.push(AXD_STARTUP_SPLASH_URL);
     return args;
   }
 
@@ -1773,7 +1779,12 @@ export class Launcher {
     const profileId = profile.id;
     this.mobileEmulations.get(profileId)?.stop();
     const watcher = this.watchMobileEmulationFn(ws, preset!, {
-      acceptLanguage: profile.locale,
+      // Real Chrome sends locale + base language + English fallbacks; a
+      // bare "ur-PK" header is a shape no real browser produces.
+      acceptLanguage: acceptLanguageForLocale(profile.locale),
+      // UA/client hints must claim the engine that is actually running
+      // (AXD Chromium 159, or CloakBrowser 146), not an older Chrome.
+      chromeMajor: profile.chromiumRuntime ? 159 : 146,
       timezone: profile.timezone,
       locale: profile.locale,
       log: (msg) => this.log(`${profileId}: ${msg}`),
@@ -2386,6 +2397,7 @@ export class Launcher {
       const args = this.buildArgs(
         profile, port, userDataDir, chromeArgs, relayPort, headless, restoreLastSession, webRtcIp, opts.keepAliveWithoutWindows, geolocation,
         softwareHost,
+        !pendingSession && (opts.autoNavigate ?? true),
       );
       this.log(`launching ${profileId} on port ${port} (seed ${profile.fingerprintSeed})`);
       launchStartedAt = Date.now();

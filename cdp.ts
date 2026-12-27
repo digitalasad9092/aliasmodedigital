@@ -305,6 +305,27 @@ export async function chromiumFingerprint<T>(endpoint: string, script: string, t
 }
 
 const UNGOOGLED_FIRST_RUN_URL = "chrome://ungoogled-first-run/";
+
+/**
+ * Branded startup page a fresh Chromium launch opens with, so the window
+ * shows AXD sapphire instead of a white blank tab while the engine,
+ * fingerprint capture and session setup finish. The first startup
+ * navigation replaces this tab (openChromiumPages treats it as blank);
+ * it is never a user page and carries no profile data.
+ */
+export const AXD_STARTUP_SPLASH_URL =
+  "data:text/html;charset=utf-8," +
+  encodeURIComponent(
+    "<!doctype html><title>AXD Browser</title>" +
+    "<body style='margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;" +
+    "background:linear-gradient(160deg,#04163c,#062a6e 60%,#0a3f9e);color:#fff;font-family:system-ui,sans-serif'>" +
+    "<div style='font-size:34px;font-weight:800;letter-spacing:.5px'>AXD <span style='font-weight:500'>Browser</span></div>" +
+    "<div style='font-size:14px;opacity:.85'>Opening profile…</div></body>",
+  );
+
+export function isAxdStartupSplash(url: string): boolean {
+  return url.startsWith("data:text/html") && url.includes("AXD%20Browser");
+}
 const INTERNAL_NEW_TAB_URLS = new Set(["chrome://newtab/", "chrome://new-tab-page/", "chrome://new-tab-page-third-party/"]);
 
 /**
@@ -324,7 +345,7 @@ export async function openChromiumPages(endpoint: string, urls: string[], timeou
       .filter((target) => target.type === "page" && !isolated.has(target.browserContextId ?? ""));
     const existingUserPage = pages.some((page) => canonicalUserPageUrl(page.url) !== null);
     const blank = existingUserPage ? undefined
-      : pages.find((page) => page.url === "about:blank")
+      : pages.find((page) => page.url === "about:blank" || isAxdStartupSplash(page.url))
         ?? pages.find((page) => INTERNAL_NEW_TAB_URLS.has(page.url))
         ?? pages.find((page) => page.url === UNGOOGLED_FIRST_RUN_URL);
     let firstError: unknown;

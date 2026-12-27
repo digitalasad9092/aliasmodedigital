@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { openChromiumPages, withCdpPage } from "./cdp.ts";
+import { AXD_STARTUP_SPLASH_URL, isAxdStartupSplash, openChromiumPages, withCdpPage } from "./cdp.ts";
 
 function stalledBrowser() {
   const never = new Promise<void>(() => {});
@@ -378,6 +378,20 @@ test("raw CDP loads every page and then reports the first failed one", async () 
   try {
     await expect(openChromiumPages(browser.endpoint, ["https://a.example/", "https://b.example/"])).rejects.toThrow("ERR_PROXY_CONNECTION_FAILED");
     expect(browser.calls).toContain("Page.navigate https://b.example/");
+  } finally {
+    browser.stop();
+  }
+});
+
+test("raw CDP replaces the AXD startup splash tab with the first page", async () => {
+  expect(isAxdStartupSplash(AXD_STARTUP_SPLASH_URL)).toBe(true);
+  expect(isAxdStartupSplash("https://x.com/home")).toBe(false);
+  const browser = fakeChromium([{ targetId: "splash", url: AXD_STARTUP_SPLASH_URL }]);
+  try {
+    await openChromiumPages(browser.endpoint, ["https://a.example/"]);
+    expect(browser.calls).toContain("Target.attachToTarget splash");
+    expect(browser.calls).toContain("Page.navigate https://a.example/");
+    expect(browser.calls.some((call) => call.startsWith("Target.createTarget"))).toBe(false);
   } finally {
     browser.stop();
   }

@@ -2183,6 +2183,22 @@ test("buildArgs never forwards startup URLs to chromium argv", () => {
   store.close();
 });
 
+test("buildArgs opens fresh interactive launches on the AXD splash, never restore/headless", () => {
+  const store = seeded();
+  const f = fleet();
+  const launcher = new Launcher({ store, binaryPath: "/fake", spawn: f.spawn, fetch: f.fetchFn });
+  const profile = store.getProfile("k1d0cd11")!;
+  const splash = (args: string[]) => args.some((a) => a.startsWith("data:text/html") && a.includes("AXD%20Browser"));
+  // Default (automation-style) args: no splash.
+  expect(splash(launcher.buildArgs(profile, 9333, "/data", []))).toBe(false);
+  // Fresh interactive launch: splash instead of a white blank tab.
+  expect(splash(launcher.buildArgs(profile, 9333, "/data", [], undefined, false, false, undefined, false, undefined, false, true))).toBe(true);
+  // Session restore paints its own tabs; headless has no window to paint.
+  expect(splash(launcher.buildArgs(profile, 9333, "/data", [], undefined, false, true, undefined, false, undefined, false, true))).toBe(false);
+  expect(splash(launcher.buildArgs(profile, 9333, "/data", [], undefined, true, false, undefined, false, undefined, false, true))).toBe(false);
+  store.close();
+});
+
 test("buildArgs accepts the fixed Automation runtime flag bundle", () => {
   const store = seeded();
   const f = fleet();

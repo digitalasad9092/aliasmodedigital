@@ -89,18 +89,19 @@ test("emulation commands carry viewport, DPR, touch and UA for mobile presets on
   const iphone = devicePresetById("iphone-15-pro")!;
   const commands = emulationCommands(iphone);
   expect(commands.map((c) => c.method)).toEqual([
+    "Emulation.setDefaultBackgroundColorOverride",
     "Emulation.setDeviceMetricsOverride",
     "Emulation.setTouchEmulationEnabled",
     "Emulation.setUserAgentOverride",
   ]);
-  expect(commands[0]!.params).toMatchObject({
+  expect(commands[1]!.params).toMatchObject({
     width: 393, height: 852, deviceScaleFactor: 3, mobile: true, screenWidth: 393, screenHeight: 852,
   });
-  expect(commands[1]!.params).toEqual({ enabled: true, maxTouchPoints: 5 });
-  expect(String(commands[2]!.params.userAgent)).toContain("iPhone");
+  expect(commands[2]!.params).toEqual({ enabled: true, maxTouchPoints: 5 });
+  expect(String(commands[3]!.params.userAgent)).toContain("iPhone");
 
   const tablet = emulationCommands(devicePresetById("ipad-air")!);
-  expect(tablet[0]!.params).toMatchObject({ width: 820, height: 1180, mobile: false });
+  expect(tablet[1]!.params).toMatchObject({ width: 820, height: 1180, mobile: false });
 
   expect(emulationCommands(devicePresetById("windows-desktop")!)).toEqual([]);
 });
@@ -124,13 +125,13 @@ test("device choices map to internal presets without exposing models", async () 
   expect(deviceCategoryLabel(devicePresetById("ipad-pro-11"))).toBe("Tablet");
 
   const android = emulationCommands(devicePresetById("android-pixel-8")!, { acceptLanguage: "en-US" });
-  const ua = android[2]!.params as any;
+  const ua = android[3]!.params as any;
   expect(ua.acceptLanguage).toBe("en-US");
   expect(ua.userAgentMetadata).toMatchObject({
     platform: "Android", platformVersion: "14.0.0", model: "Pixel 8", mobile: true,
   });
-  expect(ua.userAgentMetadata.brands).toContainEqual({ brand: "Google Chrome", version: "126" });
-  expect(ua.userAgentMetadata.fullVersionList).toContainEqual({ brand: "Chromium", version: "126.0.0.0" });
+  expect(ua.userAgentMetadata.brands).toContainEqual({ brand: "Google Chrome", version: "159" });
+  expect(ua.userAgentMetadata.fullVersionList).toContainEqual({ brand: "Chromium", version: "159.0.0.0" });
 
   const ios = userAgentMetadata(devicePresetById("iphone-15-pro")!) as any;
   expect(ios).toMatchObject({ platform: "iOS", platformVersion: "17.4.0", model: "iPhone", mobile: true });
@@ -140,33 +141,58 @@ test("device choices map to internal presets without exposing models", async () 
   expect(tablet).toMatchObject({ platform: "Android", model: "Pixel Tablet", mobile: false });
 });
 
-test("emulation commands carry timezone/locale and adapted width consistently", () => {
+test("emulation commands carry timezone/locale and scale consistently", () => {
   const pixel = devicePresetById("android-pixel-8")!;
   const commands = emulationCommands(pixel, {
-    acceptLanguage: "ur-PK",
+    acceptLanguage: "ur-PK,ur;q=0.9,en-US;q=0.8,en;q=0.7",
     timezone: "Asia/Karachi",
     locale: "ur-PK",
-    widthOverride: 484,
+    scale: 484 / 412,
+    heightOverride: 779,
   });
   expect(commands.map((c) => c.method)).toEqual([
+    "Emulation.setDefaultBackgroundColorOverride",
     "Emulation.setDeviceMetricsOverride",
     "Emulation.setTouchEmulationEnabled",
     "Emulation.setUserAgentOverride",
     "Emulation.setTimezoneOverride",
     "Emulation.setLocaleOverride",
   ]);
-  // Adapted width fills the clamped window; screen follows so
-  // innerWidth <= screen.width, height/DPR stay the preset's.
-  expect(commands[0]!.params).toMatchObject({
-    width: 484, screenWidth: 484, height: 915, screenHeight: 915,
+  // True preset viewport/screen are kept; page scale fills the clamped
+  // window edge-to-edge without inventing a 484px Pixel 8 screen.
+  expect(commands[1]!.params).toMatchObject({
+    width: 412, screenWidth: 412, height: 779, screenHeight: 915,
     deviceScaleFactor: 2.625, mobile: true,
     screenOrientation: { type: "portraitPrimary", angle: 0 },
   });
-  expect(commands[3]!.params).toEqual({ timezoneId: "Asia/Karachi" });
-  expect(commands[4]!.params).toEqual({ locale: "ur-PK" });
+  expect((commands[1]!.params as any).scale).toBeCloseTo(484 / 412);
+  expect(commands[4]!.params).toEqual({ timezoneId: "Asia/Karachi" });
+  expect(commands[5]!.params).toEqual({ locale: "ur-PK" });
   // Invalid values are dropped, never sent to CDP.
   const bad = emulationCommands(pixel, { timezone: "Not/AZone", locale: "!!" });
   expect(bad.some((c) => c.method.includes("Timezone") || c.method.includes("Locale"))).toBe(false);
-  // A narrower override never shrinks the preset viewport.
-  expect(emulationCommands(pixel, { widthOverride: 300 })[0]!.params).toMatchObject({ width: 412 });
+  // Scale never shrinks the page.
+  expect((emulationCommands(pixel, { scale: 0.5 })[1]!.params as any).scale).toBeUndefined();
+});
+
+test("UA and client hints align to the launching engine major", async () => {
+  const { acceptLanguageForLocale, validatePresetConsistency, DEVICE_PRESETS } = await import("./device-presets.ts");
+  const pixel = devicePresetById("android-pixel-8")!;
+  const cloak = emulationCommands(pixel, { chromeMajor: 146 });
+  const ua = cloak[3]!.params as any;
+  expect(ua.userAgent).toContain("Chrome/146.0.0.0");
+  expect(ua.userAgentMetadata.brands).toContainEqual({ brand: "Google Chrome", version: "146" });
+  expect(ua.userAgentMetadata.fullVersionList).toContainEqual({ brand: "Chromium", version: "146.0.0.0" });
+  // Default (AXD Chromium) claims 159, matching the kernel feature set.
+  expect(String(emulationCommands(pixel)[3]!.params.userAgent)).toContain("Chrome/159.0.0.0");
+  // Accept-Language expands like real Chrome instead of a bare locale.
+  expect(acceptLanguageForLocale("ur-PK")).toBe("ur-PK,ur;q=0.9,en-US;q=0.8,en;q=0.7");
+  expect(acceptLanguageForLocale("en-US")).toBe("en-US,en;q=0.9");
+  expect(acceptLanguageForLocale("!!")).toBeUndefined();
+  // Every preset passes the consistency self-check, at both engine majors.
+  for (const preset of DEVICE_PRESETS) {
+    expect(validatePresetConsistency(preset, { locale: "ur-PK", timezone: "Asia/Karachi" })).toEqual([]);
+    expect(validatePresetConsistency(preset, { chromeMajor: 146 })).toEqual([]);
+  }
+  expect(validatePresetConsistency(pixel, { locale: "!!", timezone: "Not/AZone" }).length).toBe(2);
 });

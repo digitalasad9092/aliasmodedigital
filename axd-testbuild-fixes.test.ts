@@ -75,7 +75,7 @@ describe("AXD test-build fixes (2026-12-26 Windows install feedback)", () => {
     expect(app).toContain("modal axd-wizard-modal");
     expect(app).toContain('className="error axd-action-error" role="alert"');
     const css = readRepo("web/styles.css");
-    expect(css).toContain(".axd-wizard-modal { max-width: 700px; }");
+    expect(css).toContain(".axd-wizard-modal { max-width: 680px; }");
     expect(css).toContain("@media (max-width: 720px)");
   });
 

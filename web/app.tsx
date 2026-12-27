@@ -12,7 +12,7 @@ import { ReplacementBuy, StorePage, useCloudStore } from "./store.tsx";
 import { trackStoreEvent, useStoreEvents } from "./store-events.ts";
 import { TrashPage } from "./trash.tsx";
 import { BulkCreatePage } from "./bulk-create.tsx";
-import { DevicePresetPicker, MobileProfilesPage } from "./device-presets-ui.tsx";
+import { DevicePresetPicker } from "./device-presets-ui.tsx";
 import { devicePresetById } from "../device-presets.ts";
 import { parsePastedProxy } from "./proxy-input.ts";
 import { RunOnOpenField, ScriptRunPanel, ScriptsPage } from "./scripts.tsx";
@@ -166,10 +166,9 @@ const REFRESH_MS = 3000;
 const PROFILE_PAGE_SIZE = 50;
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const PAGE_TITLES: Record<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help", string> = {
+const PAGE_TITLES: Record<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help", string> = {
   profiles: "Profiles",
   bulk: "Bulk Create",
-  mobile: "Mobile Profiles",
   scripts: "Scripts",
   settings: "Settings",
   extensions: "Extensions",
@@ -923,7 +922,7 @@ function FingerprintPresetPicker({
   };
   const locked = disabled || busy;
   return (
-    <div className="preset-picker">
+    <div className={presets.length ? "preset-picker" : "preset-picker compact"}>
       <label className="fld">
         <span>{t("Fingerprint preset")}</span>
         <div className="preset-row">
@@ -946,7 +945,7 @@ function FingerprintPresetPicker({
         </label>
         <button type="button" className="btn xs" disabled={locked || !name.trim()} onClick={save}>{t("Save as preset")}</button>
       </div>
-      <div className="hint">{t("A preset stores screen, operating system, timezone, language, CPU and save proxy traffic. Blank settings stay automatic. Each profile keeps its own fingerprint seed.")}</div>
+      {presets.length > 0 && <div className="hint">{t("A preset stores screen, operating system, timezone, language, CPU and save proxy traffic. Blank settings stay automatic. Each profile keeps its own fingerprint seed.")}</div>}
       {error && <div className="hint err">{error}</div>}
     </div>
   );
@@ -1343,7 +1342,7 @@ function App() {
   // "profiles" is the roster; "settings" replaces it in the same content area
   // rather than opening a dialog — Settings outgrew a modal. New profile and
   // Edit stay dialogs: short forms, and a page felt like too much ceremony.
-  const [view, setView] = useState<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help">("profiles");
+  const [view, setView] = useState<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help">("profiles");
   const [scriptRunOpen, setScriptRunOpen] = useState(false);
   const [scriptRunProfiles, setScriptRunProfiles] = useState<UiProfile[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -2600,7 +2599,7 @@ function App() {
         r.failed?.length && `${r.failed.length} failed`,
       ].filter(Boolean);
       if (problems.length) setActionErr(`${problems.join("; ")}. These profiles remain selected.`);
-      // Keep failures selected; a scoped delete (Mobile Profiles) must not
+      // Keep failures selected; a scoped delete must not
       // drop selections made elsewhere.
       setSelected((s) => {
         const n = new Set([...s].filter((id) => !ids.includes(id)));
@@ -3801,10 +3800,6 @@ function App() {
           <button type="button" className={`navitem${view === "bulk" ? " active" : ""}`} data-tip={t("Bulk Create")} title={t("Bulk Create")} onClick={() => setView("bulk")}>
             <Icon name="profiles" /><span className="navlabel">{t("Bulk Create")}</span>
           </button>
-          <button type="button" className={`navitem${view === "mobile" ? " active" : ""}`} data-tip={t("Mobile Profiles")} title={t("Mobile Profiles")} onClick={() => setView("mobile")}>
-            <Icon name="smartphone" /><span className="navlabel">{t("Mobile Profiles")}</span>
-            <span className="cnt">{profiles.filter((profile) => profile.mobileEmulation).length}</span>
-          </button>
           {isCloudMode && sharedProfiles.length > 0 && <button type="button" className={`navitem${view === "profiles" && sharedOnly ? " active" : ""}`} title={t("Shared with me")} onClick={() => { setGroup("all"); setSharedOnly(true); setDashboardHome(false); setView("profiles"); }}>
             <Icon name="user" /><span className="navlabel">{t("Shared with me")}</span><span className="cnt">{sharedProfiles.length}</span>
           </button>}
@@ -4124,33 +4119,7 @@ function App() {
         <TrashPage key={`trash:${appMode?.mode}:${cloudAuth?.user?.id ?? ""}:${cloudAuth?.workspace?.id ?? ""}`}
           active={view === "trash"} onChanged={load} folderTree={folders} />
       </>}
-      {view === "mobile" ? (
-      <div className="workspace">
-        <MobileProfilesPage
-          profiles={profiles}
-          busy={busy}
-          canCreate={canEditCloud}
-          selected={selected}
-          deleteLabel={appMode?.legacyRemote ? t("Delete") : t("Move to Trash")}
-          canDelete={!isCloudMode || profiles.filter((p) => p.mobileEmulation && selected.has(p.id)).every((p) => p.permission === "edit")}
-          onToggle={toggle}
-          onToggleAll={(ids) => setSelected((s) => {
-            const n = new Set(s);
-            if (ids.every((id) => n.has(id))) ids.forEach((id) => n.delete(id));
-            else ids.forEach((id) => n.add(id));
-            return n;
-          })}
-          onClearSelection={(ids) => setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))))}
-          onOpenSelected={(ids) => bulkRun(openCountedProfile, (p) => !p.running && !p.mobilePersona, ids)}
-          onCloseSelected={(ids) => bulkRun(closeProfile, (p) => p.running, ids)}
-          onDeleteSelected={(ids) => deleteSelected(ids)}
-          onCreateMobile={(presetId) => openCreate(presetId)}
-          onOpen={(profile) => act(profile.id, openCountedProfile)}
-          onClose={(profile) => act(profile.id, closeProfile)}
-          onEdit={openEdit}
-        />
-      </div>
-      ) : view === "bulk" ? (
+      {view === "bulk" ? (
       <div className="workspace">
         <BulkCreatePage
           active={view === "bulk"}
@@ -5155,9 +5124,9 @@ function App() {
             <header><Icon name="smartphone" className="sm" /><h2>{t("Mobile profiles are emulation")}</h2></header>
             <div className="card-body">
               <p>{t("Android and iOS profiles in AXD Browser are mobile browser emulation for device testing: an emulated viewport, device pixel ratio, touch input and a mobile user-agent on top of the desktop engine. They are not a real Android or iOS device or operating system — there is no mobile app store, telephony, carrier or device hardware.")}</p>
-              <p>{t("Chromium profiles get the full emulation. Firefox applies the screen, window size, user-agent and touch points, but device pixel ratio is not emulated on Firefox. On Chromium the user-agent, client-hints headers (Sec-CH-UA, platform, mobile, model), Accept-Language, viewport, device pixel ratio and touch all agree with the chosen Android/iOS/Tablet device, so sites see one consistent mobile browser.")}</p>
+              <p>{t("Chromium profiles get the full emulation. Firefox applies the screen, window size, user-agent and touch points, but device pixel ratio is not emulated on Firefox. On Chromium the user-agent, client-hints headers (Sec-CH-UA, platform, mobile, model), Accept-Language, viewport, device pixel ratio and touch all agree with the chosen Android/iOS/Tablet device, so sites see one consistent mobile browser. For social-media logins, Android profiles are recommended: an iOS Safari user-agent inside the Chromium engine cannot carry Chromium client hints, so Android is the more consistent choice. WebGL, fonts and hardware signals still come from the desktop engine persona. If a site temporarily limits a login, that can also be the account or IP address being rate-limited — waiting, or using a proxy whose location matches the profile timezone and language, helps more than repeated attempts.")}</p>
               <div className="axd-help-actions">
-                <button type="button" className="btn" onClick={() => setView("mobile")}>{t("Mobile Profiles")}</button>
+                <button type="button" className="btn" onClick={() => { setDeviceFilter("mobile"); setDashboardHome(false); setView("profiles"); }}>{t("View mobile profiles")}</button>
               </div>
             </div>
           </section>

@@ -37,8 +37,18 @@ export interface DevicePreset {
   userAgent: string;
 }
 
-const ANDROID_CHROME = "Mozilla/5.0 (Linux; Android 14; {model}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
-const ANDROID_TABLET_CHROME = "Mozilla/5.0 (Linux; Android 14; {model}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+/**
+ * Chrome major of the default AXD Chromium engine. A mobile UA claiming a
+ * much older Chrome than the engine underneath (previously 126 beside a 159
+ * kernel) is itself an inconsistency sites can see: the UA, client hints and
+ * the actual JS/CSS feature set must tell the same story. At launch the
+ * watcher substitutes the real engine major (see EmulationOptions.chromeMajor)
+ * so profiles on the older CloakBrowser runtime stay consistent too.
+ */
+export const DEFAULT_CHROME_MAJOR = 159;
+
+const ANDROID_CHROME = `Mozilla/5.0 (Linux; Android 14; {model}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${DEFAULT_CHROME_MAJOR}.0.0.0 Mobile Safari/537.36`;
+const ANDROID_TABLET_CHROME = `Mozilla/5.0 (Linux; Android 14; {model}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${DEFAULT_CHROME_MAJOR}.0.0.0 Safari/537.36`;
 
 export const DEVICE_PRESETS: readonly DevicePreset[] = [
   {
@@ -127,7 +137,7 @@ export const DEVICE_PRESETS: readonly DevicePreset[] = [
     viewportWidth: 1920, viewportHeight: 1080,
     devicePixelRatio: 1,
     touch: false, maxTouchPoints: 0,
-    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    userAgent: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${DEFAULT_CHROME_MAJOR}.0.0.0 Safari/537.36`,
   },
   {
     id: "macos-desktop",
@@ -138,7 +148,7 @@ export const DEVICE_PRESETS: readonly DevicePreset[] = [
     viewportWidth: 1512, viewportHeight: 982,
     devicePixelRatio: 2,
     touch: false, maxTouchPoints: 0,
-    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${DEFAULT_CHROME_MAJOR}.0.0.0 Safari/537.36`,
   },
   {
     id: "linux-desktop",
@@ -149,7 +159,7 @@ export const DEVICE_PRESETS: readonly DevicePreset[] = [
     viewportWidth: 1920, viewportHeight: 1080,
     devicePixelRatio: 1,
     touch: false, maxTouchPoints: 0,
-    userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${DEFAULT_CHROME_MAJOR}.0.0.0 Safari/537.36`,
   },
 ] as const;
 
@@ -226,6 +236,8 @@ export function applyDevicePreset<T extends PresetProfileFields>(
     delete profile.devicePreset;
     return profile;
   }
+  const issues = validatePresetConsistency(preset);
+  if (issues.length) throw new Error(`inconsistent device preset ${preset.id}: ${issues.join("; ")}`);
   profile.devicePreset = preset.id;
   profile.screenWidth = preset.screenWidth;
   profile.screenHeight = preset.screenHeight;
@@ -313,10 +325,10 @@ export interface EmulationCommand {
  * the brand lists are empty (no contradictory Chromium brand) while
  * platform/mobile/model still agree with the UA.
  */
-export function userAgentMetadata(preset: DevicePreset): Record<string, unknown> {
+export function userAgentMetadata(preset: DevicePreset, chromeMajor?: number): Record<string, unknown> {
   const mobile = preset.category === "mobile";
   if (preset.os === "android") {
-    const version = /Chrome\/(\d+)\./.exec(preset.userAgent)?.[1] ?? "126";
+    const version = String(chromeMajor && chromeMajor > 0 ? Math.trunc(chromeMajor) : DEFAULT_CHROME_MAJOR);
     const model = /Android [^;]+; ([^)]+)\)/.exec(preset.userAgent)?.[1] ?? "";
     const brands = [
       { brand: "Chromium", version },
@@ -358,13 +370,44 @@ export interface EmulationOptions {
   /** Profile locale (BCP-47); applied so navigator.language agrees with Accept-Language. */
   locale?: string;
   /**
-   * Wider layout width used only when the browser window cannot shrink to
-   * the preset viewport (Chromium enforces a ~500px minimum window width
-   * on Windows, wider than every phone viewport). Screen width follows it
-   * so innerWidth never exceeds screen.width; height/DPR/touch/UA stay
-   * the preset's. See mobile-emulation.ts.
+   * Chrome major of the engine actually launching the profile. The Android
+   * UA and client hints are rewritten to this major so they agree with the
+   * kernel's feature set instead of claiming an older browser.
    */
-  widthOverride?: number;
+  chromeMajor?: number;
+  /**
+   * Page scale used only when the browser window cannot shrink to the
+   * preset viewport (Chromium enforces a ~500px minimum window width on
+   * Windows, wider than every phone viewport). Scaling renders the true
+   * preset viewport edge-to-edge in the wider window while pages still
+   * read the preset's real innerWidth/screen.width — unlike widening the
+   * viewport, which made a Pixel 8 report a 484px screen no such phone
+   * has. See mobile-emulation.ts.
+   */
+  scale?: number;
+  /**
+   * Layout height below the preset viewport height, paired with `scale`
+   * so the scaled page fits the window height. screenHeight stays the
+   * preset's; innerHeight < screen.height matches real phone browsers.
+   */
+  heightOverride?: number;
+}
+
+/**
+ * Expand a profile locale into the Accept-Language value a real Chrome on
+ * that device sends: the locale, its base language, then English fallbacks
+ * with descending q-values. Sending the bare locale ("ur-PK" alone) is a
+ * shape no real browser produces and forces sites into that one language.
+ */
+export function acceptLanguageForLocale(locale: string | undefined): string | undefined {
+  const valid = validLocale(locale);
+  if (!valid) return undefined;
+  const parts = [valid];
+  const base = valid.split("-")[0]!;
+  if (base !== valid) parts.push(`${base};q=0.9`);
+  if (base !== "en") parts.push("en-US;q=0.8", "en;q=0.7");
+  else if (valid !== "en-US") parts.push("en;q=0.9");
+  return parts.join(",");
 }
 
 function validTimezone(value: string | undefined): string | undefined {
@@ -386,23 +429,31 @@ export function emulationCommands(
   opts: EmulationOptions = {},
 ): EmulationCommand[] {
   if (preset.category === "desktop") return [];
-  const width = opts.widthOverride && opts.widthOverride > preset.viewportWidth
-    ? Math.round(opts.widthOverride)
-    : preset.viewportWidth;
   const timezone = validTimezone(opts.timezone);
   const locale = validLocale(opts.locale);
+  const chromeMajor = opts.chromeMajor && opts.chromeMajor > 0 ? Math.trunc(opts.chromeMajor) : DEFAULT_CHROME_MAJOR;
+  const userAgent = preset.userAgent.replace(/Chrome\/\d+\.0\.0\.0/, `Chrome/${chromeMajor}.0.0.0`);
+  const scale = opts.scale && opts.scale > 1 ? Math.min(opts.scale, 1.5) : undefined;
   return [
+    {
+      // AXD sapphire instead of a white flash while the first page paints.
+      method: "Emulation.setDefaultBackgroundColorOverride",
+      params: { color: { r: 6, g: 42, b: 110, a: 1 } },
+    },
     {
       method: "Emulation.setDeviceMetricsOverride",
       params: {
-        width,
-        height: preset.viewportHeight,
+        width: preset.viewportWidth,
+        height: opts.heightOverride && opts.heightOverride >= 320 && opts.heightOverride < preset.viewportHeight
+          ? Math.round(opts.heightOverride)
+          : preset.viewportHeight,
         deviceScaleFactor: preset.devicePixelRatio,
         mobile: preset.category === "mobile",
-        screenWidth: width,
+        screenWidth: preset.screenWidth,
         screenHeight: preset.screenHeight,
         positionX: 0,
         positionY: 0,
+        ...(scale ? { scale } : {}),
         screenOrientation: { type: "portraitPrimary", angle: 0 },
       },
     },
@@ -413,9 +464,9 @@ export function emulationCommands(
     {
       method: "Emulation.setUserAgentOverride",
       params: {
-        userAgent: preset.userAgent,
+        userAgent,
         ...(opts.acceptLanguage ? { acceptLanguage: opts.acceptLanguage } : {}),
-        userAgentMetadata: userAgentMetadata(preset),
+        userAgentMetadata: userAgentMetadata(preset, chromeMajor),
       },
     },
     ...(timezone
@@ -425,4 +476,54 @@ export function emulationCommands(
       ? [{ method: "Emulation.setLocaleOverride", params: { locale } }]
       : []),
   ];
+}
+
+/**
+ * Self-check that a preset's signals tell one consistent story: UA model vs
+ * client-hints model, UA Chrome major vs the launching engine, viewport vs
+ * screen, DPR/touch sanity, and a valid locale/timezone pair. Returns the
+ * list of problems (empty when consistent). Used by tests for every preset
+ * and available at generation time; it only reports, never spoofs.
+ */
+export function validatePresetConsistency(
+  preset: DevicePreset,
+  opts: { chromeMajor?: number; locale?: string; timezone?: string } = {},
+): string[] {
+  const issues: string[] = [];
+  if (preset.viewportWidth > preset.screenWidth || preset.viewportHeight > preset.screenHeight) {
+    issues.push(`viewport ${preset.viewportWidth}x${preset.viewportHeight} exceeds screen ${preset.screenWidth}x${preset.screenHeight}`);
+  }
+  if (!(preset.devicePixelRatio >= 1 && preset.devicePixelRatio <= 4)) {
+    issues.push(`implausible devicePixelRatio ${preset.devicePixelRatio}`);
+  }
+  if (preset.category === "desktop") {
+    if (preset.touch || preset.maxTouchPoints !== 0) issues.push("desktop preset claims touch");
+  } else if (!preset.touch || preset.maxTouchPoints < 1) {
+    issues.push("mobile/tablet preset lacks touch points");
+  }
+  const metadata = userAgentMetadata(preset, opts.chromeMajor) as {
+    model?: string; mobile?: boolean; platform?: string;
+    brands?: Array<{ brand: string; version: string }>;
+  };
+  if (preset.os === "android") {
+    const uaModel = /Android [^;]+; ([^)]+)\)/.exec(preset.userAgent)?.[1];
+    if (!uaModel || metadata.model !== uaModel) issues.push(`UA model ${uaModel} != client-hints model ${metadata.model}`);
+    if (!/Android/.test(preset.userAgent) || metadata.platform !== "Android") issues.push("Android UA/platform mismatch");
+    const expectedMajor = String(opts.chromeMajor && opts.chromeMajor > 0 ? Math.trunc(opts.chromeMajor) : DEFAULT_CHROME_MAJOR);
+    const brand = metadata.brands?.find((b) => b.brand === "Google Chrome");
+    if (brand?.version !== expectedMajor) issues.push(`client-hints Chrome ${brand?.version} != engine major ${expectedMajor}`);
+    const uaMajor = /Chrome\/(\d+)\./.exec(preset.userAgent)?.[1];
+    if (!opts.chromeMajor && uaMajor !== expectedMajor) issues.push(`UA Chrome ${uaMajor} != default engine major ${expectedMajor}`);
+    const mobileUa = / Mobile Safari\//.test(preset.userAgent);
+    if (mobileUa !== (preset.category === "mobile")) issues.push("Mobile UA token disagrees with category");
+    if (metadata.mobile !== (preset.category === "mobile")) issues.push("client-hints mobile flag disagrees with category");
+  }
+  if (preset.os === "ios") {
+    if (!/(iPhone|iPad)/.test(preset.userAgent)) issues.push("iOS UA lacks iPhone/iPad token");
+    if (metadata.platform !== "iOS") issues.push("iOS client-hints platform mismatch");
+    if ((metadata.brands?.length ?? 0) !== 0) issues.push("Safari UA must not carry Chromium brands");
+  }
+  if (opts.locale !== undefined && !validLocale(opts.locale)) issues.push(`invalid locale ${opts.locale}`);
+  if (opts.timezone !== undefined && !validTimezone(opts.timezone)) issues.push(`invalid timezone ${opts.timezone}`);
+  return issues;
 }

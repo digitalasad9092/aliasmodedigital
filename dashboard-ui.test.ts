@@ -451,9 +451,12 @@ test("Cloud Delete requires edit permission for every selected profile", () => {
   expect(app).toContain('const selectedEditable = [...selected].every((id) => profiles.find((profile) => profile.id === id)?.permission === "edit");');
   expect(app).toContain('{(!isCloudMode || selectedEditable) && (');
   expect(app).toContain('data-tip={appMode?.legacyRemote ? t("Delete selected profiles") : t("Move selected profiles to Trash")} disabled={!selected.size || deleting} onClick={() => deleteSelected()}');
-  // Scoped (Mobile Profiles) delete keeps unrelated selections, failures stay selected.
+  // Scoped delete keeps unrelated selections, failures stay selected.
   expect(app).toContain("const n = new Set([...s].filter((id) => !ids.includes(id)));");
-  expect(app).toContain('canDelete={!isCloudMode || profiles.filter((p) => p.mobileEmulation && selected.has(p.id)).every((p) => p.permission === "edit")}');
+  // All Profiles bulk delete (incl. Mobile filter) is gated on edit
+  // permission for every selected profile.
+  expect(app).toContain('const selectedEditable = [...selected].every((id) => profiles.find((profile) => profile.id === id)?.permission === "edit");');
+  expect(app).toContain("{(!isCloudMode || selectedEditable) && (");
 });
 
 test("the roster numbers every profile and prefers a custom NO. over the serial", () => {
@@ -691,7 +694,7 @@ test("the dashboard typeface is bundled, never fetched at runtime", () => {
 });
 
 test("New profile and Edit are instant dialogs; Scripts, Settings and Extensions are pages", () => {
-  expect(app).toContain('useState<"profiles" | "bulk" | "mobile" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help">("profiles")');
+  expect(app).toContain('useState<"profiles" | "bulk" | "scripts" | "settings" | "extensions" | "proxies" | "trash" | "help">("profiles")');
   expect(app).toContain("const [showCreate, setShowCreate] = useState(false);");
   expect(app).toContain('aria-labelledby="create-profile-title"');
   expect(app).toContain('aria-labelledby="edit-profile-title"');
@@ -1082,10 +1085,12 @@ test("AXD sidebar, device tabs and Browser/Device/Status columns (Phase 2)", () 
   expect(app).toContain("{deviceOsLabel(p)}");
   expect(app).toContain('className="status-pill running"');
   // No dead nav items for later-phase features. Bulk Create arrived in
-  // Phase 3, Mobile Profiles in Phase 4, each with a real screen behind
-  // it. Device models/presets are internal only (user request): no
-  // Device Presets screen or nav item.
-  expect(app).toContain('t("Mobile Profiles")');
+  // Phase 3 with a real screen behind it. Device models/presets are
+  // internal only (user request): no Device Presets screen or nav item.
+  // No separate Mobile Profiles sidebar entry either (user request
+  // 2026-12-27): All Profiles already filters Desktop/Mobile.
+  expect(app).not.toContain('t("Mobile Profiles")');
+  expect(app).not.toContain('setView("mobile")');
   expect(app).toContain('t("Bulk Create")');
   expect(app).toContain('setView("bulk")');
   expect(app).not.toContain('t("Device Presets")');
@@ -1111,25 +1116,34 @@ test("AXD Phase 3: wizard steps, review and duplicate action are wired", () => {
   expect(styles).toContain(".axd-bulk-card {");
 });
 
-test("Mobile Profiles screen is real, device choice is simple, selection checkboxes work", () => {
+test("No Mobile Profiles page; device icon cards, All Profiles mobile filter keeps bulk parity", () => {
   const presetsUi = readFileSync(join(import.meta.dir, "web", "device-presets-ui.tsx"), "utf8");
-  expect(app).toContain('mobile: "Mobile Profiles"');
+  expect(app).not.toContain('mobile: "Mobile Profiles"');
+  expect(app).not.toContain("MobileProfilesPage");
   expect(app).not.toContain("DevicePresetsPage");
-  expect(app).toContain("<MobileProfilesPage");
   expect(app).toContain("<DevicePresetPicker");
+  // Device choice is icon cards with radio semantics, not a dropdown.
+  expect(presetsUi).toContain('role="radiogroup"');
+  expect(presetsUi).toContain('role="radio"');
+  expect(presetsUi).toContain("aria-checked={choice === id}");
+  expect(presetsUi).toContain("DEVICE_ICONS");
+  expect(presetsUi).not.toContain("<select");
   // The technical emulation banner is not shown to users (user request);
   // factual limits live in Help instead. No claim of a real phone OS either.
   expect(presetsUi).not.toContain("Mobile emulation for device testing");
   expect(presetsUi).not.toContain("EMULATION_NOTICE");
-  expect(presetsUi).toContain("mobileEmulation");
-  // Selection checkboxes: per-row, select-all with indeterminate state,
-  // selected count and real bulk open/close/delete actions.
-  expect(presetsUi).toContain('aria-label={t("Select all mobile profiles")}');
-  expect(presetsUi).toContain("indeterminate");
-  expect(presetsUi).toContain("onOpenSelected");
-  expect(presetsUi).toContain("onCloseSelected");
-  expect(presetsUi).toContain("onDeleteSelected");
-  expect(app).toContain("onOpenSelected={(ids) => bulkRun(");
+  // All Profiles Mobile filter keeps selection checkboxes + bulk actions.
+  expect(app).toContain('onClick={() => setDeviceFilter("mobile")}');
+  expect(app).toContain("bulkRun(");
+  expect(app).toContain("deleteSelected(");
+  // Help links to the filtered roster, not a removed page.
+  expect(app).toContain('setDeviceFilter("mobile"); setDashboardHome(false); setView("profiles")');
+  // Compact wizard: field flex basis scoped to rows (the unscoped rule
+  // made a ~180px empty gap in step 2), device cards styled.
+  expect(styles).toContain(".axd-wizard-modal .fld-row > .fld { flex: 1 1 180px; }");
+  expect(styles).not.toContain(".axd-wizard-modal .fld { flex: 1 1 180px; }");
+  expect(styles).toContain(".device-options {");
+  expect(styles).toContain(".device-option.selected {");
   // No fake subscription/revenue stats were introduced with these screens.
   expect(presetsUi).not.toContain("Revenue");
   expect(presetsUi).not.toContain("Upgrade to Pro");
